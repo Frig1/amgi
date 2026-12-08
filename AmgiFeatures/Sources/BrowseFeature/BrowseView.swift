@@ -56,7 +56,9 @@ package struct BrowseView: View {
             // Keyed on mode + assembled query so text, deck, tag, and mode changes all
             // restart one search — SwiftUI cancels the previous run, which is
             // what debounces the typing and keeps a stale result from landing.
-            .task(id: "\(model.mode.rawValue)|\(model.searchQuery)") { await model.performSearch() }
+            .task(id: "\(model.mode.rawValue)|\(model.sortColumnKey)|\(model.sortDescending)|\(model.searchQuery)") {
+                await model.performSearch()
+            }
             .onChange(of: model.mode) { _, _ in
                 selectionState.exitSelectMode()
             }
@@ -194,6 +196,11 @@ package struct BrowseView: View {
         .sheet(isPresented: $destination.filterDrawer) {
             BrowseFilterSheet(model: model)
         }
+        .sheet(isPresented: $destination.displayColumns) {
+            BrowseColumnsSheet(model: model) {
+                Task { await model.performSearch(debounce: .zero) }
+            }
+        }
         .sheet(item: Binding(
             get: {
                 if case .batchTag(let noteIDs) = destination { return NoteBatchBox(noteIDs: Array(noteIDs)) }
@@ -303,7 +310,7 @@ package struct BrowseView: View {
                                 selectionState.enterSelectMode()
                             }
                         }
-                        if model.mode == .notes {
+                        if model.mode == .notes && model.sortColumnKey.isEmpty {
                             Section {
                                 Picker("Sort By", selection: $model.sortOrder) {
                                     ForEach(BrowseSortOrder.allCases, id: \.self) { order in
@@ -312,6 +319,11 @@ package struct BrowseView: View {
                                 }
                                 .pickerStyle(.inline)
                             }
+                        }
+                    }
+                    Section {
+                        Button("Display & Sort…", systemImage: "list.bullet.indent") {
+                            destination = .displayColumns
                         }
                     }
                     Section {

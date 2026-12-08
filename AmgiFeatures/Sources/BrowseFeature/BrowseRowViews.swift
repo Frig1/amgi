@@ -42,13 +42,16 @@ struct NoteRowView: View {
     @Environment(\.palette) private var palette
     let note: NoteRecord
     let notetypeName: String?
+    var cells: [String] = []
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: AmgiSpacing.xs) {
             Text(note.sfld)
                 .amgiFont(.body)
                 .lineLimit(1)
-            if let subtitle = composeNoteSubtitle(notetypeName: notetypeName, tags: note.tags) {
+            if !cells.isEmpty {
+                BrowseRowCellsView(cells: cells)
+            } else if let subtitle = composeNoteSubtitle(notetypeName: notetypeName, tags: note.tags) {
                 Text(subtitle)
                     .amgiFont(.caption)
                     .foregroundStyle(palette.textSecondary)
@@ -56,7 +59,7 @@ struct NoteRowView: View {
                     .truncationMode(.tail)
             }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, AmgiSpacing.xxs)
     }
 }
 
@@ -66,6 +69,7 @@ struct CardRowView: View {
     let card: CardRecord?
     let note: NoteRecord?
     let notetypeName: String?
+    var cells: [String] = []
 
     var body: some View {
         VStack(alignment: .leading, spacing: AmgiSpacing.xs) {
@@ -79,7 +83,9 @@ struct CardRowView: View {
                     .amgiFont(.body)
                     .lineLimit(1)
             }
-            if let subtitle = composeCardSubtitle() {
+            if !cells.isEmpty {
+                BrowseRowCellsView(cells: cells)
+            } else if let subtitle = composeCardSubtitle() {
                 Text(subtitle)
                     .amgiFont(.caption)
                     .foregroundStyle(palette.textSecondary)
@@ -110,5 +116,29 @@ struct CardRowView: View {
             parts.append(tags)
         }
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+private struct BrowseRowCellsView: View {
+    @Environment(\.palette) private var palette
+    let cells: [String]
+
+    var body: some View {
+        let nonEmpty = cells.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        if !nonEmpty.isEmpty {
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: AmgiSpacing.xs) {
+                    ForEach(Array(nonEmpty.enumerated()), id: \.offset) { _, value in
+                        Text(value)
+                            .amgiFont(.micro)
+                            .foregroundStyle(palette.textSecondary)
+                            .padding(.horizontal, AmgiSpacing.sm)
+                            .padding(.vertical, AmgiSpacing.xxs)
+                            .background(palette.surface)
+                            .clipShape(RoundedRectangle(cornerRadius: AmgiRadius.small))
+                    }
+                }
+            }
+        }
     }
 }

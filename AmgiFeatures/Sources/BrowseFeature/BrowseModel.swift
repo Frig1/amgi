@@ -65,6 +65,22 @@ final class BrowseModel {
     var sortOrder: BrowseSortOrder = .dateDesc {
         didSet { resort() }
     }
+    var availableColumns: [BrowseColumnInfo] = []
+    var visibleColumnKeys: [String] = BrowsePreferences.loadVisibleColumns() {
+        didSet {
+            BrowsePreferences.saveVisibleColumns(visibleColumnKeys)
+            rowDataByID = [:]
+            configuredSignature = ""
+        }
+    }
+    var sortColumnKey: String = BrowsePreferences.loadSortColumn() {
+        didSet { BrowsePreferences.saveSortColumn(sortColumnKey) }
+    }
+    var sortDescending: Bool = BrowsePreferences.loadSortDescending() {
+        didSet { BrowsePreferences.saveSortDescending(sortDescending) }
+    }
+    var rowDataByID: [Int64: BrowseRowData] = [:]
+    @ObservationIgnored private var configuredSignature = ""
     var notetypeNames: [NotetypeID: String] = [:] {
         didSet { if sortOrder == .templateAsc { resort() } }
     }
@@ -96,6 +112,10 @@ final class BrowseModel {
     private(set) var sortedNotes: [NoteRecord] = []
 
     private func resort() {
+        guard sortColumnKey.isEmpty else {
+            sortedNotes = notes
+            return
+        }
         switch sortOrder {
         case .dateDesc:
             sortedNotes = notes.sorted { $0.mod > $1.mod }
@@ -135,6 +155,9 @@ final class BrowseModel {
         if let pairs = try? await backendOffload({ try notetypes.getNotetypeNames() }) {
             notetypeNames = Dictionary(uniqueKeysWithValues: pairs.map { ($0.id, $0.name) })
         }
+        if let cols = try? await noteClient.allBrowserColumns() {
+            availableColumns = cols
+        }
     }
 
     func loadDecks() async {
@@ -166,21 +189,36 @@ final class BrowseModel {
         isLoading = true
         let query = buildQuery()
         let currentMode = mode
+        let sortCol = sortColumnKey
+        let reverse = sortDescending
         do {
             switch currentMode {
             case .notes:
-                let results = try await noteClient.search(query, nil)
+                let results: [NoteRecord]
+                if sortCol.isEmpty {
+                    results = try await noteClient.search(query, nil)
+                } else {
+                    let ids = try await noteClient.searchSortedNoteIDs(query, sortCol, reverse)
+                    results = ids.map {
+                        NoteRecord(
+                            id: $0, guid: "", mid: NotetypeID(0), mod: 0,
+                            tags: "", flds: "", sfld: "Loading...", csum: 0
+                        )
+                    }
+                }
                 guard !Task.isCancelled else { return }
                 searchFailed = false
                 firstCardIDs = [:]
+                rowDataByID = [:]
                 allNotes = results
                 notes = Array(results.prefix(pageSize))
                 hasMorePages = results.count > pageSize
             case .cards:
-                let ids = try await noteClient.searchSortedCardIDs(query, nil, false)
+                let ids = try await noteClient.searchSortedCardIDs(query, sortCol.isEmpty ? nil : sortCol, reverse)
                 guard !Task.isCancelled else { return }
                 searchFailed = false
                 firstCardIDs = [:]
+                rowDataByID = [:]
                 cardRecords = [:]
                 cardParentNotes = [:]
                 allCardIDs = ids
@@ -218,12 +256,47 @@ final class BrowseModel {
     }
 
     func fetchCardDetails(id: CardID) async {
-        guard cardRecords[id] == nil else { return }
-        guard let card = try? await cardClient.getCard(id) else { return }
-        cardRecords[id] = card
-        if cardParentNotes[card.nid] == nil, let note = try? await noteClient.fetch(card.nid) {
-            cardParentNotes[card.nid] = note
+        if cardRecords[id] == nil, let card = try? await cardClient.getCard(id) {
+            cardRecords[id] = card
+            if cardParentNotes[card.nid] == nil, let note = try? await noteClient.fetch(card.nid) {
+                cardParentNotes[card.nid] = note
+            }
         }
+        await fetchRowCellsIfNeeded(for: id.rawValue)
+    }
+
+    func fetchRowCellsIfNeeded(for id: Int64) async {
+        guard !visibleColumnKeys.isEmpty, rowDataByID[id] == nil else { return }
+        let signature = "\(mode == .notes)|\(visibleColumnKeys.joined(separator: ","))"
+        if configuredSignature != signature {
+            try? await noteClient.configureBrowser(mode == .notes, visibleColumnKeys)
+            configuredSignature = signature
+        }
+        if let row = try? await noteClient.browserRow(id) {
+            rowDataByID[id] = row
+        }
+    }
+
+    func toggleVisibleColumn(_ key: String) {
+        if let idx = visibleColumnKeys.firstIndex(of: key) {
+            visibleColumnKeys.remove(at: idx)
+        } else {
+            visibleColumnKeys.append(key)
+        }
+    }
+
+    func resetDisplayPreferences() {
+        visibleColumnKeys = BrowsePreferences.defaultVisibleColumns
+        sortColumnKey = ""
+        sortDescending = true
+        sortOrder = .dateDesc
+    }
+
+    func columnLabel(for key: String) -> String {
+        if let col = availableColumns.first(where: { $0.key == key }) {
+            return col.label(notesMode: mode == .notes)
+        }
+        return key
     }
 
     var isCurrentResultEmpty: Bool {

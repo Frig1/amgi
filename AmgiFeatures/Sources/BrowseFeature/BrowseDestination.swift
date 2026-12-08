@@ -26,6 +26,7 @@ enum BrowseDestination {
     case addNote
     case addImageOcclusion
     case filterDrawer
+    case displayColumns
     case batchTag(Set<NoteID>)
     case moveDeck([CardID])
     case reposition([CardID])

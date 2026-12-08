@@ -126,11 +126,12 @@ struct BrowseContent: View {
 
     @ViewBuilder
     private func noteRow(_ note: NoteRecord) -> some View {
+        let cells = model.rowDataByID[note.id.rawValue]?.cells ?? []
         HStack {
             if selectionState.isSelectMode {
                 // The list draws the checkmark and owns tap-to-toggle and the
                 // selected trait, so the row is just the note.
-                NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid])
+                NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid], cells: cells)
                     .onAppear { onRowAppear(note) }
             } else {
                 HStack {
@@ -139,7 +140,7 @@ struct BrowseContent: View {
                             Task { await model.performSearch() }
                         }
                     } label: {
-                        NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid])
+                        NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid], cells: cells)
                             .onAppear { onRowAppear(note) }
                     }
                     NoteContextMenuButton(model: model, noteId: note.id) {
@@ -207,7 +208,8 @@ struct BrowseContent: View {
     @ViewBuilder
     private func cardRow(cardId: CardID, card: CardRecord?, note: NoteRecord?) -> some View {
         let notetypeName = note.flatMap { model.notetypeNames[$0.mid] }
-        let rowView = CardRowView(cardId: cardId, card: card, note: note, notetypeName: notetypeName)
+        let cells = model.rowDataByID[cardId.rawValue]?.cells ?? []
+        let rowView = CardRowView(cardId: cardId, card: card, note: note, notetypeName: notetypeName, cells: cells)
             .onAppear { onCardRowAppear(cardId) }
 
         HStack {
@@ -256,6 +258,7 @@ struct BrowseContent: View {
         if note.sfld == "Loading..." {
             Task { await model.fetchNoteDetails(id: note.id) }
         }
+        Task { await model.fetchRowCellsIfNeeded(for: note.id.rawValue) }
         if note.id == model.notes.last?.id {
             Task { await model.loadNextPage() }
         }
