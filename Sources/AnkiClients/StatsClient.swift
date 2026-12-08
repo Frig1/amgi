@@ -12,6 +12,7 @@ import DependenciesMacros
 @DependencyClient
 public struct StatsClient: Sendable {
     public var fetchGraphs: @Sendable (_ search: String, _ days: Int) async throws -> GraphsSnapshot
+    public var fetchCardInfo: @Sendable (_ cardId: CardID) async throws -> CardInfo
 }
 
 extension StatsClient: TestDependencyKey {

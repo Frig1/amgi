@@ -29,6 +29,7 @@ public final class CardContextMenuModel {
     var errorMessage: String?
     var showError = false
     var showSetDueDate = false
+    var showCardInfo = false
     var dueDateSpec = ""
 
     @ObservationIgnored @Dependency(\.cardClient) private var cardClient

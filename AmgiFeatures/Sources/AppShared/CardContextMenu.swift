@@ -98,6 +98,9 @@ public struct CardActionSections: View {
             Button { model.showSetDueDate = true } label: {
                 Label("Set Due Date", systemImage: "calendar.badge.clock")
             }
+            Button { model.showCardInfo = true } label: {
+                Label("Card Info", systemImage: "info.circle")
+            }
         }
 
         if let noteId {
@@ -206,6 +209,11 @@ private struct CardActionPresentations: ViewModifier {
             .task(id: cardId) {
                 guard let cardId else { return }
                 await model.load(cardId: cardId, noteId: noteId)
+            }
+            .sheet(isPresented: $model.showCardInfo) {
+                if let cardId {
+                    CardInfoSheet(cardId: cardId)
+                }
             }
     }
 }

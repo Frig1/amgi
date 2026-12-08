@@ -31,3 +31,18 @@ extension Request where Response == GraphsSnapshot {
         )
     }
 }
+
+extension Request where Response == CardInfo {
+    /// Fetches detailed scheduling, FSRS memory state, and review history for one card.
+    public static func cardStats(cardId: CardID) -> Self {
+        .decoded(
+            serviceId: ServiceID.stats,
+            methodId: StatsMethod.cardStats,
+            encode: {
+                var req = Anki_Cards_CardId()
+                req.cid = cardId.rawValue
+                return try req.serializedData()
+            }
+        )
+    }
+}
