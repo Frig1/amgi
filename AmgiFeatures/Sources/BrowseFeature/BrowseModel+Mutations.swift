@@ -5,6 +5,7 @@
 
 import AnkiClients
 import AnkiKit
+import AppCore
 import AppShared
 import Dependencies
 import Foundation
