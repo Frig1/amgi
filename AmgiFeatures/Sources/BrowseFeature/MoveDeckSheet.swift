@@ -15,45 +15,65 @@ struct MoveDeckSheet: View {
     let cardIDs: [CardID]
     let onMoved: () -> Void
 
+    private enum LoadState {
+        case loading
+        case loaded([DeckInfo])
+        case failed(String)
+    }
+
     @Dependency(\.deckClient) private var deckClient
     @Dependency(\.cardClient) private var cardClient
     @Dependency(\.collectionStore) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
-    @State private var decks: [DeckInfo] = []
+    @State private var loadState: LoadState = .loading
     @State private var selectedDeckId: DeckID?
-    @State private var isLoading = true
     @State private var isSaving = false
-    @State private var errorMessage: String?
+    @State private var moveError: String?
 
     var body: some View {
         NavigationStack {
             Group {
-                if isLoading {
+                switch loadState {
+                case .loading:
                     ProgressView()
-                } else if decks.isEmpty {
+                case .loaded(let decks) where decks.isEmpty:
                     ContentUnavailableView(
                         "No Decks Available",
                         systemImage: "tray",
                         description: Text("Create a deck first.")
                     )
-                } else {
+                case .loaded(let decks):
                     List(decks) { deck in
+                        let parts = deck.name.components(separatedBy: "::")
+                        let depth = max(0, parts.count - 1)
+                        let leaf = parts.last ?? deck.name
                         Button {
                             selectedDeckId = deck.id
                         } label: {
                             HStack(spacing: AmgiSpacing.md) {
                                 Image(systemName: selectedDeckId == deck.id ? "checkmark.circle.fill" : "circle")
                                     .foregroundStyle(selectedDeckId == deck.id ? palette.accent : palette.textSecondary)
-                                Text(deck.name)
+                                Text(leaf)
                                     .amgiFont(.body)
                                     .foregroundStyle(palette.textPrimary)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                             }
+                            .padding(.leading, CGFloat(depth) * AmgiSpacing.lg)
                             .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
+                    }
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("Couldn't load decks", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Try Again") {
+                            Task { await loadDecks() }
+                        }
                     }
                 }
             }
@@ -79,8 +99,8 @@ struct MoveDeckSheet: View {
             }
             .alert(
                 "Couldn't move cards",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-                presenting: errorMessage
+                isPresented: Binding(get: { moveError != nil }, set: { if !$0 { moveError = nil } }),
+                presenting: moveError
             ) { _ in
                 Button("OK") {}
             } message: { msg in
@@ -91,15 +111,15 @@ struct MoveDeckSheet: View {
     }
 
     private func loadDecks() async {
-        isLoading = true
-        defer { isLoading = false }
+        loadState = .loading
         do {
-            decks = try await deckClient.fetchAll().filter { !$0.isFiltered }
+            let fetched = try await deckClient.fetchAll().filter { !$0.isFiltered }
+            loadState = .loaded(fetched)
             if selectedDeckId == nil {
-                selectedDeckId = decks.first?.id
+                selectedDeckId = fetched.first?.id
             }
         } catch {
-            errorMessage = error.localizedDescription
+            loadState = .failed(error.localizedDescription)
         }
     }
 
@@ -113,7 +133,7 @@ struct MoveDeckSheet: View {
             onMoved()
             dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            moveError = error.localizedDescription
         }
     }
 }

@@ -77,15 +77,17 @@ struct BatchTagSheet: View {
                                     checkedTags.insert(tag)
                                 }
                             } label: {
-                                HStack {
-                                    Image(systemName: checkedTags.contains(tag) ? "checkmark.square.fill" : "square")
+                                HStack(spacing: AmgiSpacing.md) {
+                                    Image(systemName: checkedTags.contains(tag) ? "checkmark.circle.fill" : "circle")
                                         .foregroundStyle(checkedTags.contains(tag) ? palette.accent : palette.textSecondary)
                                     Text(tag)
                                         .amgiFont(.body)
                                         .foregroundStyle(palette.textPrimary)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
+                                .contentShape(Rectangle())
                             }
+                            .buttonStyle(.plain)
                         }
                     }
                 }

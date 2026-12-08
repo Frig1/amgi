@@ -25,6 +25,13 @@ public struct CardPreviewSheet: View {
         var id: String { rawValue }
     }
 
+    private enum PreviewState {
+        case loading
+        case empty
+        case rendered(RenderedCard)
+        case failed(String)
+    }
+
     @Dependency(\.cardClient) private var cardClient
     @Dependency(\.cardRenderingService) private var cardRenderingService
     @Environment(\.dismiss) private var dismiss
@@ -34,9 +41,7 @@ public struct CardPreviewSheet: View {
     @State private var cardIDs: [CardID] = []
     @State private var selectedIndex = 0
     @State private var side: Side = .front
-    @State private var rendered: RenderedCard?
-    @State private var isLoading = true
-    @State private var errorMessage: String?
+    @State private var previewState: PreviewState = .loading
 
     public init(noteId: NoteID?, initialCardId: CardID? = nil) {
         self.noteId = noteId
@@ -76,6 +81,7 @@ public struct CardPreviewSheet: View {
                     } label: {
                         Image(systemName: "chevron.left")
                     }
+                    .accessibilityLabel("Previous card")
                     .disabled(selectedIndex == 0)
 
                     Spacer()
@@ -89,6 +95,7 @@ public struct CardPreviewSheet: View {
                     } label: {
                         Image(systemName: "chevron.right")
                     }
+                    .accessibilityLabel("Next card")
                     .disabled(selectedIndex >= cardIDs.count - 1)
                 }
             }
@@ -106,23 +113,28 @@ public struct CardPreviewSheet: View {
 
     @ViewBuilder
     private var contentArea: some View {
-        if isLoading {
+        switch previewState {
+        case .loading:
             ProgressView()
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-        } else if let errorMessage {
-            ContentUnavailableView(
-                "Couldn't render preview",
-                systemImage: "exclamationmark.triangle",
-                description: Text(errorMessage)
-            )
-        } else if let rendered {
+        case .failed(let errorMessage):
+            ContentUnavailableView {
+                Label("Couldn't render preview", systemImage: "exclamationmark.triangle")
+            } description: {
+                Text(errorMessage)
+            } actions: {
+                Button("Try Again") {
+                    Task { await renderCurrentCard() }
+                }
+            }
+        case .rendered(let rendered):
             let bodyHTML = CardHTMLRewriter.rewrite(side == .front ? rendered.frontHTML : rendered.backHTML)
             PreviewWebView(
                 bodyHTML: bodyHTML,
                 cardCSS: rendered.cardCSS,
                 isDarkMode: colorScheme == .dark
             )
-        } else {
+        case .empty:
             ContentUnavailableView(
                 "No Cards",
                 systemImage: "rectangle.slash",
@@ -132,8 +144,7 @@ public struct CardPreviewSheet: View {
     }
 
     private func loadCards() async {
-        isLoading = true
-        errorMessage = nil
+        previewState = .loading
         do {
             if let noteId {
                 let cards = try await cardClient.fetchByNote(noteId)
@@ -147,29 +158,26 @@ public struct CardPreviewSheet: View {
             }
             await renderCurrentCard()
         } catch {
-            errorMessage = error.localizedDescription
-            isLoading = false
+            previewState = .failed(error.localizedDescription)
         }
     }
 
     private func renderCurrentCard() async {
         guard cardIDs.indices.contains(selectedIndex) else {
-            isLoading = false
+            previewState = .empty
             return
         }
-        isLoading = true
-        errorMessage = nil
+        previewState = .loading
         let cardId = cardIDs[selectedIndex]
         let service = cardRenderingService
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 try service.renderCard(cardId)
             }.value
-            rendered = result
+            previewState = .rendered(result)
         } catch {
-            errorMessage = error.localizedDescription
+            previewState = .failed(error.localizedDescription)
         }
-        isLoading = false
     }
 }
 
