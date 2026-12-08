@@ -1,6 +1,7 @@
 // A sync to a server that is out of reach leads with
 // SyncError.unreachableHint and keeps the engine's own text as details.
 // Real engine, scratch collection, a closed local port (nothing leaves the machine).
+import AnkiBackend
 import AnkiKit
 import AnkiServices
 import Dependencies
