@@ -5,6 +5,7 @@
 *.xcworkspace/
 AmgiApp/memory/
 DerivedData/
+.derivedData/
 build/
 AnkiRustLib.xcframework
 anki-bridge-rs/target/
