@@ -155,6 +155,11 @@ final class BrowseModel {
         if let pairs = try? await backendOffload({ try notetypes.getNotetypeNames() }) {
             notetypeNames = Dictionary(uniqueKeysWithValues: pairs.map { ($0.id, $0.name) })
         }
+        await ensureColumnsLoaded()
+    }
+
+    func ensureColumnsLoaded() async {
+        guard availableColumns.isEmpty else { return }
         if let cols = try? await noteClient.allBrowserColumns() {
             availableColumns = cols
         }

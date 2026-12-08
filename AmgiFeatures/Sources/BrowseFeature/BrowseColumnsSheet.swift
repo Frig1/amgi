@@ -99,6 +99,9 @@ struct BrowseColumnsSheet: View {
                     }
                 }
             }
+            .task {
+                await model.ensureColumnsLoaded()
+            }
         }
     }
 }

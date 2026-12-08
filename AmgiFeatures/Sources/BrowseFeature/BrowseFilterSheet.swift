@@ -93,6 +93,7 @@ struct BrowseFilterSheet: View {
                     savedSearches = SavedSearchStore.add(name: savedSearchName, query: model.searchQuery)
                     savedSearchName = ""
                 }
+                .disabled(savedSearchName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                 Button("Cancel", role: .cancel) { savedSearchName = "" }
             } message: {
                 Text("Saves \"\(model.searchQuery)\" for one-tap access.")
