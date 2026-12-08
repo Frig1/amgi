@@ -7,6 +7,7 @@
 
 package import SwiftUI
 package import AnkiKit
+import AppShared
 import Theme
 
 /// Edit Note container: owns the toolbar and the transient "Saved" toast, and
@@ -14,13 +15,16 @@ import Theme
 /// is `NoteEditorContent`, bound to the model.
 package struct NoteEditorView: View {
     @State private var model: NoteEditorModel
+    let noteId: NoteID
     let onSave: () -> Void
 
     @State private var showSavedConfirmation = false
+    @State private var showPreview = false
     @State private var savedToastTask: Task<Void, Never>?
 
     package init(note: NoteRecord, onSave: @escaping () -> Void) {
         _model = State(initialValue: NoteEditorModel(note: note))
+        self.noteId = note.id
         self.onSave = onSave
     }
 
@@ -29,6 +33,13 @@ package struct NoteEditorView: View {
             .navigationTitle("Edit Note")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        showPreview = true
+                    } label: {
+                        Label("Preview", systemImage: "eye")
+                    }
+                }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Save") {
                         savedToastTask = Task {
@@ -49,6 +60,9 @@ package struct NoteEditorView: View {
                 }
             }
             .overlay { savedToast }
+            .sheet(isPresented: $showPreview) {
+                CardPreviewSheet(noteId: noteId)
+            }
             .task { await model.loadNote() }
     }
 

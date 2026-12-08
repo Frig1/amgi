@@ -104,6 +104,9 @@ public struct CardActionSections: View {
             Button { model.showCardInfo = true } label: {
                 Label("Card Info", systemImage: "info.circle")
             }
+            Button { model.showPreview = true } label: {
+                Label("Preview Card", systemImage: "eye")
+            }
         }
 
         if let noteId {
@@ -220,6 +223,9 @@ private struct CardActionPresentations: ViewModifier {
                 if let cardId {
                     CardInfoSheet(cardId: cardId)
                 }
+            }
+            .sheet(isPresented: $model.showPreview) {
+                CardPreviewSheet(noteId: noteId, initialCardId: cardId)
             }
             .sheet(isPresented: $model.showEditTags) {
                 if let cardId, let noteId {
