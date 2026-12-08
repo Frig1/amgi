@@ -40,6 +40,7 @@ public enum SavedSearchStore {
         let trimmedName = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedQuery = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmedName.isEmpty, !trimmedQuery.isEmpty else { return current }
+        current.removeAll { $0.name == trimmedName || $0.query == trimmedQuery }
         current.insert(SavedSearch(name: trimmedName, query: trimmedQuery), at: 0)
         save(current)
         return current

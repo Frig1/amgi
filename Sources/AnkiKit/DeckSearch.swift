@@ -20,9 +20,23 @@ public enum DeckSearch: Sendable {
     /// `My "Korean" Deck` produced a malformed query and silently returned
     /// wrong stats and deck counts.
     public static func term(_ name: String) -> String {
-        let escaped = name
+        quoted(prefix: "deck", value: name)
+    }
+
+    /// Builds a `tag:"..."` search term, escaping characters Anki treats specially.
+    public static func tagTerm(_ tag: String) -> String {
+        quoted(prefix: "tag", value: tag)
+    }
+
+    /// Builds a `note:"..."` search term, escaping characters Anki treats specially.
+    public static func notetypeTerm(_ notetype: String) -> String {
+        quoted(prefix: "note", value: notetype)
+    }
+
+    private static func quoted(prefix: String, value: String) -> String {
+        let escaped = value
             .replacingOccurrences(of: "\\", with: "\\\\")
             .replacingOccurrences(of: "\"", with: "\\\"")
-        return "deck:\"\(escaped)\""
+        return "\(prefix):\"\(escaped)\""
     }
 }

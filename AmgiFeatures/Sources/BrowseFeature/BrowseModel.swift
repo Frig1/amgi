@@ -81,6 +81,8 @@ final class BrowseModel {
     }
     var rowDataByID: [Int64: BrowseRowData] = [:]
     @ObservationIgnored private var configuredSignature = ""
+    @ObservationIgnored private var configureTask: (signature: String, task: Task<Void, Never>)?
+    @ObservationIgnored private var searchGeneration = 0
     var notetypeNames: [NotetypeID: String] = [:] {
         didSet { if sortOrder == .templateAsc { resort() } }
     }
@@ -191,7 +193,14 @@ final class BrowseModel {
             guard !Task.isCancelled else { return }
         }
 
+        searchGeneration &+= 1
+        let gen = searchGeneration
         isLoading = true
+        defer {
+            if searchGeneration == gen {
+                isLoading = false
+            }
+        }
         let query = buildQuery()
         let currentMode = mode
         let sortCol = sortColumnKey
@@ -211,7 +220,7 @@ final class BrowseModel {
                         )
                     }
                 }
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, searchGeneration == gen else { return }
                 searchFailed = false
                 firstCardIDs = [:]
                 rowDataByID = [:]
@@ -220,7 +229,7 @@ final class BrowseModel {
                 hasMorePages = results.count > pageSize
             case .cards:
                 let ids = try await noteClient.searchSortedCardIDs(query, sortCol.isEmpty ? nil : sortCol, reverse)
-                guard !Task.isCancelled else { return }
+                guard !Task.isCancelled, searchGeneration == gen else { return }
                 searchFailed = false
                 firstCardIDs = [:]
                 rowDataByID = [:]
@@ -231,7 +240,7 @@ final class BrowseModel {
                 hasMorePages = ids.count > pageSize
             }
         } catch {
-            guard !Task.isCancelled else { return }
+            guard !Task.isCancelled, searchGeneration == gen else { return }
             // An empty list on failure is indistinguishable from "no matches",
             // so record the difference for the empty state to read.
             searchFailed = true
@@ -241,7 +250,6 @@ final class BrowseModel {
             visibleCardIDs = []
             hasMorePages = false
         }
-        isLoading = false
     }
 
     func loadNextPage() async {
@@ -271,13 +279,33 @@ final class BrowseModel {
     }
 
     func fetchRowCellsIfNeeded(for id: Int64) async {
-        guard !visibleColumnKeys.isEmpty, rowDataByID[id] == nil else { return }
-        let signature = "\(mode == .notes)|\(visibleColumnKeys.joined(separator: ","))"
+        let expectedMode = mode
+        let expectedColumns = visibleColumnKeys
+        guard !expectedColumns.isEmpty, rowDataByID[id] == nil else { return }
+        let signature = "\(expectedMode == .notes)|\(expectedColumns.joined(separator: ","))"
         if configuredSignature != signature {
-            try? await noteClient.configureBrowser(mode == .notes, visibleColumnKeys)
+            let task: Task<Void, Never>
+            if let active = configureTask, active.signature == signature {
+                task = active.task
+            } else {
+                let showNotes = expectedMode == .notes
+                let noteClient = noteClient
+                let newTask = Task<Void, Never> {
+                    _ = try? await noteClient.configureBrowser(showNotes, expectedColumns)
+                }
+                configureTask = (signature, newTask)
+                task = newTask
+            }
+            await task.value
+            guard mode == expectedMode, visibleColumnKeys == expectedColumns else { return }
             configuredSignature = signature
+            if configureTask?.signature == signature {
+                configureTask = nil
+            }
         }
-        if let row = try? await noteClient.browserRow(id) {
+        if let row = try? await noteClient.browserRow(id),
+           mode == expectedMode,
+           visibleColumnKeys == expectedColumns {
             rowDataByID[id] = row
         }
     }
@@ -391,7 +419,7 @@ final class BrowseModel {
             parts.append(DeckSearch.term(deck.name))
         }
         if let tag = activeTag {
-            parts.append("tag:\"\(tag)\"")
+            parts.append(DeckSearch.tagTerm(tag))
         }
         if let state = activeStateFilter {
             parts.append(state.rawValue)
@@ -400,8 +428,7 @@ final class BrowseModel {
             parts.append("flag:\(flag)")
         }
         if let notetype = activeNotetypeFilter {
-            let escaped = notetype.replacingOccurrences(of: "\"", with: "\\\"")
-            parts.append("note:\"\(escaped)\"")
+            parts.append(DeckSearch.notetypeTerm(notetype))
         }
         let trimmed = searchText.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {

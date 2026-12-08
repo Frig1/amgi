@@ -90,33 +90,37 @@ extension BrowseModel {
     }
 
     func resolveCardIDs(from selection: BrowseSelectionState) async -> [CardID] {
-        if mode == .cards && !selection.selectedCardIDs.isEmpty {
+        switch mode {
+        case .cards:
             return Array(selection.selectedCardIDs)
+        case .notes:
+            return await collectCardIDs(for: selection.selectedNoteIDs)
         }
-        return await collectCardIDs(for: selection.selectedNoteIDs)
     }
 
     func resolveNoteIDs(from selection: BrowseSelectionState) async -> [NoteID] {
-        if mode == .notes || !selection.selectedNoteIDs.isEmpty {
+        switch mode {
+        case .notes:
             return Array(selection.selectedNoteIDs)
-        }
-        var seen: Set<NoteID> = []
-        var result: [NoteID] = []
-        for cid in selection.selectedCardIDs {
-            let nid: NoteID?
-            if let cached = cardRecords[cid]?.nid {
-                nid = cached
-            } else if let fetched = try? await cardClient.getCard(cid) {
-                cardRecords[cid] = fetched
-                nid = fetched.nid
-            } else {
-                nid = nil
+        case .cards:
+            var seen: Set<NoteID> = []
+            var result: [NoteID] = []
+            for cid in selection.selectedCardIDs {
+                let nid: NoteID?
+                if let cached = cardRecords[cid]?.nid {
+                    nid = cached
+                } else if let fetched = try? await cardClient.getCard(cid) {
+                    cardRecords[cid] = fetched
+                    nid = fetched.nid
+                } else {
+                    nid = nil
+                }
+                if let nid, seen.insert(nid).inserted {
+                    result.append(nid)
+                }
             }
-            if let nid, seen.insert(nid).inserted {
-                result.append(nid)
-            }
+            return result
         }
-        return result
     }
 
     func sourceNotetypeIDs(for noteIDs: [NoteID]) async -> Set<NotetypeID> {
