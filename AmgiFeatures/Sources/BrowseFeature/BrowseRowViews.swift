@@ -4,6 +4,7 @@
 //
 
 import AnkiKit
+import AppCore
 import AppShared
 import SwiftUI
 import Theme
