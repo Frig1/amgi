@@ -17,6 +17,12 @@ public struct QuickTagSheet: View {
     public let noteId: NoteID
     public let onSaved: () -> Void
 
+    private enum LoadState: Equatable {
+        case loading
+        case ready
+        case failed(String)
+    }
+
     @Dependency(\.tagClient) private var tagClient
     @Dependency(\.noteClient) private var noteClient
     @Dependency(\.collectionStore) private var store
@@ -28,9 +34,9 @@ public struct QuickTagSheet: View {
     @State private var selectedTags: Set<String> = []
     @State private var searchText = ""
     @State private var newTagName = ""
-    @State private var isLoading = true
+    @State private var loadState: LoadState = .loading
     @State private var isSaving = false
-    @State private var errorMessage: String?
+    @State private var saveError: String?
 
     public init(noteId: NoteID, onSaved: @escaping () -> Void = {}) {
         self.noteId = noteId
@@ -40,10 +46,21 @@ public struct QuickTagSheet: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if isLoading {
+                switch loadState {
+                case .loading:
                     ProgressView()
-                } else {
+                case .ready:
                     formContent
+                case .failed(let message):
+                    ContentUnavailableView {
+                        Label("Couldn't load tags", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(message)
+                    } actions: {
+                        Button("Try Again") {
+                            Task { await load() }
+                        }
+                    }
                 }
             }
             .navigationTitle("Edit Tags")
@@ -63,14 +80,14 @@ public struct QuickTagSheet: View {
                         Button("Save") {
                             Task { await save() }
                         }
-                        .disabled(isLoading || selectedTags == originalTags)
+                        .disabled(loadState != .ready || selectedTags == originalTags)
                     }
                 }
             }
             .alert(
                 "Couldn't update tags",
-                isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
-                presenting: errorMessage
+                isPresented: Binding(get: { saveError != nil }, set: { if !$0 { saveError = nil } }),
+                presenting: saveError
             ) { _ in
                 Button("OK") {}
             } message: { message in
@@ -171,8 +188,7 @@ public struct QuickTagSheet: View {
     }
 
     private func load() async {
-        isLoading = true
-        defer { isLoading = false }
+        loadState = .loading
         do {
             async let tagsFetch = tagClient.getAllTags()
             async let noteFetch = noteClient.fetch(noteId)
@@ -186,8 +202,9 @@ public struct QuickTagSheet: View {
             originalTags = noteTags
             selectedTags = noteTags
             allTags = Array(Set(fetchedTags).union(noteTags)).sorted()
+            loadState = .ready
         } catch {
-            errorMessage = error.localizedDescription
+            loadState = .failed(error.localizedDescription)
         }
     }
 
@@ -207,7 +224,7 @@ public struct QuickTagSheet: View {
             onSaved()
             dismiss()
         } catch {
-            errorMessage = error.localizedDescription
+            saveError = error.localizedDescription
         }
     }
 }

@@ -15,12 +15,17 @@ import Theme
 public struct CardInfoSheet: View {
     public let cardId: CardID
 
+    private enum LoadState {
+        case loading
+        case loaded(CardInfo)
+        case failed(String)
+    }
+
     @Dependency(\.statsClient) private var statsClient
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
-    @State private var info: CardInfo?
-    @State private var errorMessage: String?
+    @State private var state: LoadState = .loading
 
     public init(cardId: CardID) {
         self.cardId = cardId
@@ -29,16 +34,21 @@ public struct CardInfoSheet: View {
     public var body: some View {
         NavigationStack {
             Group {
-                if let info {
-                    content(info)
-                } else if let errorMessage {
-                    ContentUnavailableView(
-                        "Couldn't load card info",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(errorMessage)
-                    )
-                } else {
+                switch state {
+                case .loading:
                     ProgressView()
+                case .loaded(let info):
+                    content(info)
+                case .failed(let errorMessage):
+                    ContentUnavailableView {
+                        Label("Couldn't load card info", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(errorMessage)
+                    } actions: {
+                        Button("Try Again") {
+                            Task { await load() }
+                        }
+                    }
                 }
             }
             .navigationTitle("Card Info")
@@ -55,11 +65,11 @@ public struct CardInfoSheet: View {
     }
 
     private func load() async {
-        errorMessage = nil
+        state = .loading
         do {
-            info = try await statsClient.fetchCardInfo(cardId)
+            state = .loaded(try await statsClient.fetchCardInfo(cardId))
         } catch {
-            errorMessage = error.localizedDescription
+            state = .failed(error.localizedDescription)
         }
     }
 
