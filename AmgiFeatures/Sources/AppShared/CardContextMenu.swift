@@ -219,7 +219,7 @@ private struct CardActionPresentations: ViewModifier {
                 }
             }
             .sheet(isPresented: $model.showEditTags) {
-                if let noteId {
+                if let cardId, let noteId {
                     QuickTagSheet(noteId: noteId) {
                         Task { await model.load(cardId: cardId, noteId: noteId) }
                         onAction(false)

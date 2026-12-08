@@ -146,7 +146,7 @@ public struct CardInfoSheet: View {
                 .foregroundStyle(palette.textSecondary)
             Spacer()
             Text(value)
-                .amgiFont(.body, variant: .monospacedDigits)
+                .amgiFont(.body, .monospacedDigits)
                 .foregroundStyle(palette.textPrimary)
                 .multilineTextAlignment(.trailing)
         }
@@ -161,7 +161,7 @@ public struct CardInfoSheet: View {
 
             VStack(alignment: .leading, spacing: AmgiSpacing.xxs) {
                 Text(Self.formatDateTime(entry.timestamp))
-                    .amgiFont(.caption, variant: .monospacedDigits)
+                    .amgiFont(.caption, .monospacedDigits)
                     .foregroundStyle(palette.textPrimary)
                 Text(entry.reviewKind.label)
                     .amgiFont(.micro)
@@ -172,10 +172,10 @@ public struct CardInfoSheet: View {
 
             VStack(alignment: .trailing, spacing: AmgiSpacing.xxs) {
                 Text(Self.formatDurationSeconds(entry.intervalSeconds))
-                    .amgiFont(.captionBold, variant: .monospacedDigits)
+                    .amgiFont(.captionBold, .monospacedDigits)
                     .foregroundStyle(palette.textPrimary)
                 Text(Self.formatSeconds(entry.takenSeconds))
-                    .amgiFont(.micro, variant: .monospacedDigits)
+                    .amgiFont(.micro, .monospacedDigits)
                     .foregroundStyle(palette.textSecondary)
             }
         }
