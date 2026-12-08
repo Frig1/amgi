@@ -153,6 +153,11 @@ struct DeckDetailView: View {
                         }
                     } else {
                         Button {
+                            destination = .sheet(.customStudy)
+                        } label: {
+                            Label("Custom Study…", systemImage: "sparkles")
+                        }
+                        Button {
                             destination = .sheet(.createFilteredDeck)
                         } label: {
                             Label("Create Filtered Deck…", systemImage: "line.3.horizontal.decrease.circle")
@@ -253,6 +258,14 @@ private extension DeckDetailView {
         case .filterOptions:
             FilteredDeckSheet(editing: deck.id) { _, _ in
                 model.showFeedback("Filter saved and rebuilt")
+            }
+        case .customStudy:
+            CustomStudySheet(deckId: deck.id, deckName: deck.name) { customDeck in
+                if let customDeck {
+                    pendingSubdeck = customDeck
+                } else {
+                    model.showFeedback("Today's limits updated")
+                }
             }
         case .extendLimit(let kind):
             TextPromptSheet(

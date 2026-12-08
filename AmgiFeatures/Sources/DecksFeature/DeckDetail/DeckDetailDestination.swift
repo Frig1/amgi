@@ -29,6 +29,8 @@ enum DeckDetailSheet: Identifiable {
     case createFilteredDeck
     /// This filtered deck's searches and options.
     case filterOptions
+    /// Custom study presets (limits, review ahead, forgotten, preview, cram).
+    case customStudy
 
     var id: String {
         switch self {
@@ -39,6 +41,7 @@ enum DeckDetailSheet: Identifiable {
         case .extendLimit(let kind): "extendLimit-\(kind.noun)"
         case .createFilteredDeck: "createFilteredDeck"
         case .filterOptions: "filterOptions"
+        case .customStudy: "customStudy"
         }
     }
 }
