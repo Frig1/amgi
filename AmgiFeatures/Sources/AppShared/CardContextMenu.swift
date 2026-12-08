@@ -111,6 +111,9 @@ public struct CardActionSections: View {
                         systemImage: model.isMarkedNote ? "star.slash" : "star"
                     )
                 }
+                Button { model.showEditTags = true } label: {
+                    Label("Edit Tags…", systemImage: "tag")
+                }
                 Button { act { await model.suspendNote(noteId) } } label: {
                     Label("Suspend Note", systemImage: "pause.circle.fill")
                 }
@@ -213,6 +216,14 @@ private struct CardActionPresentations: ViewModifier {
             .sheet(isPresented: $model.showCardInfo) {
                 if let cardId {
                     CardInfoSheet(cardId: cardId)
+                }
+            }
+            .sheet(isPresented: $model.showEditTags) {
+                if let noteId {
+                    QuickTagSheet(noteId: noteId) {
+                        Task { await model.load(cardId: cardId, noteId: noteId) }
+                        onAction(false)
+                    }
                 }
             }
     }
