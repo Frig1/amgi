@@ -15,6 +15,13 @@ import Dependencies
 import Foundation
 import OSLog
 
+enum BrowseMode: String, CaseIterable, Identifiable, Sendable {
+    case notes = "Notes"
+    case cards = "Cards"
+
+    var id: String { rawValue }
+}
+
 /// Data state + load/search/mutation logic for the Browse screen. Mirrors
 /// `DeckListModel`: the View owns navigation, sheets, selection, and the
 /// toolbar, while the model owns I/O, paging, and query assembly so that
@@ -24,12 +31,17 @@ import OSLog
 @MainActor
 final class BrowseModel {
     var searchText = ""
+    var mode: BrowseMode = .notes
     /// Surfaced when a batch mutation partially or wholly fails.
     var errorMessage: String?
     var allNotes: [NoteRecord] = []
     var notes: [NoteRecord] = [] {
         didSet { if !isPatchingInPlace { resort() } }
     }
+    var allCardIDs: [CardID] = []
+    var visibleCardIDs: [CardID] = []
+    var cardRecords: [CardID: CardRecord] = [:]
+    var cardParentNotes: [NoteID: NoteRecord] = [:]
     /// Set only across `fetchNoteDetails`' single-element write. Filling a stub
     /// replaces one row's content without changing the list's membership, and
     /// re-sorting there ran a full sort *per row* as stubs filled during a
@@ -150,14 +162,28 @@ final class BrowseModel {
 
         isLoading = true
         let query = buildQuery()
+        let currentMode = mode
         do {
-            let results = try await noteClient.search(query, nil)
-            guard !Task.isCancelled else { return }
-            searchFailed = false
-            firstCardIDs = [:]
-            allNotes = results
-            notes = Array(results.prefix(pageSize))
-            hasMorePages = results.count > pageSize
+            switch currentMode {
+            case .notes:
+                let results = try await noteClient.search(query, nil)
+                guard !Task.isCancelled else { return }
+                searchFailed = false
+                firstCardIDs = [:]
+                allNotes = results
+                notes = Array(results.prefix(pageSize))
+                hasMorePages = results.count > pageSize
+            case .cards:
+                let ids = try await noteClient.searchSortedCardIDs(query, nil, false)
+                guard !Task.isCancelled else { return }
+                searchFailed = false
+                firstCardIDs = [:]
+                cardRecords = [:]
+                cardParentNotes = [:]
+                allCardIDs = ids
+                visibleCardIDs = Array(ids.prefix(pageSize))
+                hasMorePages = ids.count > pageSize
+            }
         } catch {
             guard !Task.isCancelled else { return }
             // An empty list on failure is indistinguishable from "no matches",
@@ -165,6 +191,8 @@ final class BrowseModel {
             searchFailed = true
             allNotes = []
             notes = []
+            allCardIDs = []
+            visibleCardIDs = []
             hasMorePages = false
         }
         isLoading = false
@@ -172,10 +200,31 @@ final class BrowseModel {
 
     func loadNextPage() async {
         guard hasMorePages, !isLoading else { return }
-        let loaded = notes.count
-        let nextBatch = Array(allNotes.dropFirst(loaded).prefix(pageSize))
-        notes.append(contentsOf: nextBatch)
-        hasMorePages = notes.count < allNotes.count
+        switch mode {
+        case .notes:
+            let loaded = notes.count
+            let nextBatch = Array(allNotes.dropFirst(loaded).prefix(pageSize))
+            notes.append(contentsOf: nextBatch)
+            hasMorePages = notes.count < allNotes.count
+        case .cards:
+            let loaded = visibleCardIDs.count
+            let nextBatch = Array(allCardIDs.dropFirst(loaded).prefix(pageSize))
+            visibleCardIDs.append(contentsOf: nextBatch)
+            hasMorePages = visibleCardIDs.count < allCardIDs.count
+        }
+    }
+
+    func fetchCardDetails(id: CardID) async {
+        guard cardRecords[id] == nil else { return }
+        guard let card = try? await cardClient.getCard(id) else { return }
+        cardRecords[id] = card
+        if cardParentNotes[card.nid] == nil, let note = try? await noteClient.fetch(card.nid) {
+            cardParentNotes[card.nid] = note
+        }
+    }
+
+    var isCurrentResultEmpty: Bool {
+        mode == .notes ? notes.isEmpty : visibleCardIDs.isEmpty
     }
 
     /// Lazy-fetch full note details for a stub and update the arrays in place.

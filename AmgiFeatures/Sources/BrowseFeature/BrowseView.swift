@@ -46,13 +46,20 @@ package struct BrowseView: View {
     package var body: some View {
         @Bindable var model = model
         decoratedContent
-            .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes...")
+            .searchable(
+                text: $model.searchText,
+                placement: .navigationBarDrawer(displayMode: .always),
+                prompt: model.mode == .notes ? "Search notes..." : "Search cards..."
+            )
             .searchFocused($searchFocused)
             .task { await model.loadInitial() }
-            // Keyed on the assembled query so text, deck, and tag changes all
+            // Keyed on mode + assembled query so text, deck, tag, and mode changes all
             // restart one search — SwiftUI cancels the previous run, which is
             // what debounces the typing and keeps a stale result from landing.
-            .task(id: model.searchQuery) { await model.performSearch() }
+            .task(id: "\(model.mode.rawValue)|\(model.searchQuery)") { await model.performSearch() }
+            .onChange(of: model.mode) { _, _ in
+                selectionState.exitSelectMode()
+            }
             .sensoryFeedback(trigger: selectionState.isSelectMode) { _, entered in
                 entered ? .selection : nil
             }
@@ -86,7 +93,19 @@ package struct BrowseView: View {
                 Text("This action cannot be undone.")
             }
             .confirmationDialog(
-                "Delete \(selectionState.count) note\(selectionState.count == 1 ? "" : "s")?",
+                "Delete this card?",
+                isPresented: Binding($destination.deleteCard),
+                presenting: pendingSwipeDeleteCard
+            ) { cardId in
+                Button("Delete", role: .destructive) {
+                    Task { await model.deleteCard(cardId) }
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: { _ in
+                Text("This action cannot be undone.")
+            }
+            .confirmationDialog(
+                "Delete \(selectionState.count) \(model.mode == .notes ? "note" : "card")\(selectionState.count == 1 ? "" : "s")?",
                 isPresented: $destination.deleteSelected
             ) {
                 Button("Delete", role: .destructive) {
@@ -97,7 +116,7 @@ package struct BrowseView: View {
                 Text("This action cannot be undone.")
             }
             .confirmationDialog(
-                "Forget \(selectionState.count) note\(selectionState.count == 1 ? "" : "s")?",
+                "Forget \(selectionState.count) selected item\(selectionState.count == 1 ? "" : "s")?",
                 isPresented: $destination.forgetSelected
             ) {
                 Button("Forget Progress", role: .destructive) {
@@ -123,11 +142,17 @@ package struct BrowseView: View {
         return nil
     }
 
+    private var pendingSwipeDeleteCard: CardID? {
+        if case .deleteCard(let cardId) = destination { return cardId }
+        return nil
+    }
+
     private var sheetContent: some View {
         BrowseContent(
             model: model,
             selectionState: $selectionState,
-            onSwipeDelete: { destination = .deleteNote($0) }
+            onSwipeDelete: { destination = .deleteNote($0) },
+            onSwipeDeleteCard: { destination = .deleteCard($0) }
         )
         .sheet(isPresented: $destination.addNote) {
             AddNoteView {
@@ -150,8 +175,14 @@ package struct BrowseView: View {
         } message: {
             Text(model.errorMessage ?? "")
         }
-        .sheet(isPresented: $destination.findReplaceSelected) {
-            FindReplaceSheet(noteIDs: Array(selectionState.selectedNoteIDs)) {
+        .sheet(item: Binding(
+            get: {
+                if case .findReplaceSelected(let noteIDs) = destination { return NoteBatchBox(noteIDs: noteIDs) }
+                return nil
+            },
+            set: { if $0 == nil, case .findReplaceSelected = destination { destination = nil } }
+        )) { box in
+            FindReplaceSheet(noteIDs: box.noteIDs) {
                 Task { await model.performSearch() }
             }
         }
@@ -160,8 +191,14 @@ package struct BrowseView: View {
                 Task { await model.performSearch() }
             }
         }
-        .sheet(isPresented: $destination.batchTag) {
-            BatchTagSheet(noteIDs: selectionState.selectedNoteIDs) {
+        .sheet(item: Binding(
+            get: {
+                if case .batchTag(let noteIDs) = destination { return NoteBatchBox(noteIDs: Array(noteIDs)) }
+                return nil
+            },
+            set: { if $0 == nil, case .batchTag = destination { destination = nil } }
+        )) { box in
+            BatchTagSheet(noteIDs: Set(box.noteIDs)) {
                 Task {
                     selectionState.exitSelectMode()
                     await model.performSearch()
@@ -245,19 +282,21 @@ package struct BrowseView: View {
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    if !model.notes.isEmpty {
+                    if !model.isCurrentResultEmpty {
                         Section {
                             Button("Select", systemImage: "checkmark.circle") {
                                 selectionState.enterSelectMode()
                             }
                         }
-                        Section {
-                            Picker("Sort By", selection: $model.sortOrder) {
-                                ForEach(BrowseSortOrder.allCases, id: \.self) { order in
-                                    Text(order.rawValue).tag(order)
+                        if model.mode == .notes {
+                            Section {
+                                Picker("Sort By", selection: $model.sortOrder) {
+                                    ForEach(BrowseSortOrder.allCases, id: \.self) { order in
+                                        Text(order.rawValue).tag(order)
+                                    }
                                 }
+                                .pickerStyle(.inline)
                             }
-                            .pickerStyle(.inline)
                         }
                     }
                     Section {
@@ -283,7 +322,7 @@ package struct BrowseView: View {
     private var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
             Button {
-                destination = .batchTag
+                openBatchTag()
             } label: {
                 Label("Tags", systemImage: "tag")
             }
@@ -338,7 +377,7 @@ package struct BrowseView: View {
                     Button { openChangeNotetype() } label: {
                         Label("Change Note Type…", systemImage: "rectangle.2.swap")
                     }
-                    Button { destination = .findReplaceSelected } label: {
+                    Button { openFindReplaceSelected() } label: {
                         Label("Find & Replace…", systemImage: "text.magnifyingglass")
                     }
                 }
@@ -363,72 +402,92 @@ package struct BrowseView: View {
     /// Capture the current selection, drop out of select mode for snappy
     /// feedback, then run the batch mutation on the model.
     private func suspendSelected() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.suspendSelected(ids) }
+        Task { await model.suspendSelected(selection) }
     }
 
     private func unsuspendSelected() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.unsuspendSelected(ids) }
+        Task { await model.unsuspendSelected(selection) }
     }
 
     private func markSelected(_ marked: Bool) {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.markSelected(ids, marked: marked) }
+        Task { await model.markSelected(selection, marked: marked) }
     }
 
     private func setDueDateSelected() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         let spec = bulkDueDateSpec
         selectionState.exitSelectMode()
-        Task { await model.setDueDateSelected(ids, spec: spec) }
+        Task { await model.setDueDateSelected(selection, spec: spec) }
     }
 
     private func forgetSelected() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.forgetSelected(ids) }
+        Task { await model.forgetSelected(selection) }
+    }
+
+    private func openBatchTag() {
+        let selection = selectionState
+        Task {
+            let noteIDs = await model.resolveNoteIDs(from: selection)
+            guard !noteIDs.isEmpty else { return }
+            destination = .batchTag(Set(noteIDs))
+        }
+    }
+
+    private func openFindReplaceSelected() {
+        let selection = selectionState
+        Task {
+            let noteIDs = await model.resolveNoteIDs(from: selection)
+            guard !noteIDs.isEmpty else { return }
+            destination = .findReplaceSelected(noteIDs)
+        }
     }
 
     private func openMoveDeck() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         Task {
-            let cardIDs = await model.cardIDs(for: ids)
+            let cardIDs = await model.resolveCardIDs(from: selection)
             guard !cardIDs.isEmpty else { return }
             destination = .moveDeck(cardIDs)
         }
     }
 
     private func openReposition() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         Task {
-            let cardIDs = await model.cardIDs(for: ids)
+            let cardIDs = await model.resolveCardIDs(from: selection)
             guard !cardIDs.isEmpty else { return }
             destination = .reposition(cardIDs)
         }
     }
 
     private func openChangeNotetype() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         Task {
-            let sources = await model.sourceNotetypeIDs(for: ids)
-            destination = .changeNotetype(Array(ids), sourceNotetypes: sources)
+            let noteIDs = await model.resolveNoteIDs(from: selection)
+            guard !noteIDs.isEmpty else { return }
+            let sources = await model.sourceNotetypeIDs(for: noteIDs)
+            destination = .changeNotetype(noteIDs, sourceNotetypes: sources)
         }
     }
 
     private func applyFlag(_ value: UInt32) {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.flagSelected(ids, value: value) }
+        Task { await model.flagSelected(selection, value: value) }
     }
 
     private func deleteSelected() {
-        let ids = selectionState.selectedNoteIDs
+        let selection = selectionState
         selectionState.exitSelectMode()
-        Task { await model.deleteSelected(ids) }
+        Task { await model.deleteSelected(selection) }
     }
 }
 

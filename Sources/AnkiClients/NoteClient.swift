@@ -22,6 +22,11 @@ public struct NoteClient: Sendable {
     /// placeholders. Slower for large results but required when the
     /// caller reads `flds` immediately.
     public var searchAll: @Sendable (_ query: String, _ limit: Int?) async throws -> [NoteRecord]
+    public var searchSortedNoteIDs: @Sendable (_ query: String, _ sortColumn: String?, _ reverse: Bool) async throws -> [NoteID]
+    public var searchSortedCardIDs: @Sendable (_ query: String, _ sortColumn: String?, _ reverse: Bool) async throws -> [CardID]
+    public var allBrowserColumns: @Sendable () async throws -> [BrowseColumnInfo]
+    public var configureBrowser: @Sendable (_ showNotesMode: Bool, _ columns: [String]) async throws -> Void
+    public var browserRow: @Sendable (_ id: Int64) async throws -> BrowseRowData
     public var save: @Sendable (_ note: NoteRecord) async throws -> Void
     public var delete: @Sendable (_ noteId: NoteID) async throws -> Void
     public var findDuplicates: @Sendable () async throws -> [DuplicateGroup]

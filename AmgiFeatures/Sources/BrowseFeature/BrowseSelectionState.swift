@@ -11,13 +11,21 @@ import AnkiKit
 struct BrowseSelectionState: Equatable, Sendable {
     var isSelectMode: Bool = false
     var selectedNoteIDs: Set<NoteID> = []
+    var selectedCardIDs: Set<CardID> = []
 
-    var isEmpty: Bool { selectedNoteIDs.isEmpty }
-    var count: Int { selectedNoteIDs.count }
+    var isEmpty: Bool { selectedNoteIDs.isEmpty && selectedCardIDs.isEmpty }
+    var count: Int { max(selectedNoteIDs.count, selectedCardIDs.count) }
 
     mutating func enterSelectMode(preselect: NoteID? = nil) {
         isSelectMode = true
+        selectedCardIDs = []
         selectedNoteIDs = preselect.map { [$0] } ?? []
+    }
+
+    mutating func enterSelectMode(preselectCard: CardID?) {
+        isSelectMode = true
+        selectedNoteIDs = []
+        selectedCardIDs = preselectCard.map { [$0] } ?? []
     }
 
     /// Enters select mode keeping the current selection. The note list's
@@ -30,6 +38,7 @@ struct BrowseSelectionState: Equatable, Sendable {
     mutating func exitSelectMode() {
         isSelectMode = false
         selectedNoteIDs = []
+        selectedCardIDs = []
     }
 
     mutating func toggle(_ id: NoteID) {
@@ -40,7 +49,19 @@ struct BrowseSelectionState: Equatable, Sendable {
         }
     }
 
+    mutating func toggle(_ id: CardID) {
+        if selectedCardIDs.contains(id) {
+            selectedCardIDs.remove(id)
+        } else {
+            selectedCardIDs.insert(id)
+        }
+    }
+
     func contains(_ id: NoteID) -> Bool {
         selectedNoteIDs.contains(id)
+    }
+
+    func contains(_ id: CardID) -> Bool {
+        selectedCardIDs.contains(id)
     }
 }

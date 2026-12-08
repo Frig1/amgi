@@ -25,14 +25,15 @@ enum BrowseTool: Hashable {
 enum BrowseDestination {
     case addNote
     case addImageOcclusion
-    case batchTag
+    case batchTag(Set<NoteID>)
     case moveDeck([CardID])
     case reposition([CardID])
     case changeNotetype([NoteID], sourceNotetypes: Set<NotetypeID>)
     case setDueDateSelected
     case forgetSelected
-    case findReplaceSelected
+    case findReplaceSelected([NoteID])
     case findReplaceAll
     case deleteSelected
     case deleteNote(NoteRecord)
+    case deleteCard(CardID)
 }

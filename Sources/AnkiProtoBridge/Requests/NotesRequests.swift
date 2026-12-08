@@ -181,25 +181,130 @@ extension Request where Response == Int {
     }
 }
 
-// MARK: - searchNotes
+// MARK: - searchNotes / searchCards / browser columns
 
 extension Request where Response == [NoteID] {
     /// Runs a note search and returns the matching note ids in match order.
-    /// An empty query is rewritten to `deck:*` to match the existing
-    /// service-level behaviour.
-    public static func searchNoteIds(query: String) -> Self {
+    public static func searchNoteIds(query: String, sortColumn: String? = nil, reverse: Bool = false) -> Self {
         Self(
             serviceId: ServiceID.search,
             methodId: SearchMethod.searchNotes,
             encode: {
                 var proto = Anki_Search_SearchRequest()
                 proto.search = query.isEmpty ? "deck:*" : query
+                if let sortColumn, !sortColumn.isEmpty {
+                    proto.order = Anki_Search_SortOrder.with {
+                        $0.builtin = Anki_Search_SortOrder.Builtin.with {
+                            $0.column = sortColumn
+                            $0.reverse = reverse
+                        }
+                    }
+                }
                 return try proto.serializedData()
             },
             decode: { bytes in
                 let resp = try Anki_Search_SearchResponse(serializedBytes: bytes)
                 return resp.ids.map { NoteID($0) }
             }
+        )
+    }
+}
+
+extension Request where Response == [CardID] {
+    /// Runs a card search and returns the matching card ids in match/sort order.
+    public static func searchCardIds(query: String, sortColumn: String? = nil, reverse: Bool = false) -> Self {
+        Self(
+            serviceId: ServiceID.search,
+            methodId: SearchMethod.searchCards,
+            encode: {
+                var proto = Anki_Search_SearchRequest()
+                proto.search = query.isEmpty ? "deck:*" : query
+                if let sortColumn, !sortColumn.isEmpty {
+                    proto.order = Anki_Search_SortOrder.with {
+                        $0.builtin = Anki_Search_SortOrder.Builtin.with {
+                            $0.column = sortColumn
+                            $0.reverse = reverse
+                        }
+                    }
+                }
+                return try proto.serializedData()
+            },
+            decode: { bytes in
+                let resp = try Anki_Search_SearchResponse(serializedBytes: bytes)
+                return resp.ids.map { CardID($0) }
+            }
+        )
+    }
+}
+
+extension Request where Response == [BrowseColumnInfo] {
+    public static var allBrowserColumns: Self {
+        .empty(
+            serviceId: ServiceID.search,
+            methodId: SearchMethod.allBrowserColumns,
+            decode: { bytes in
+                let resp = try Anki_Search_BrowserColumns(serializedBytes: bytes)
+                return resp.columns.map {
+                    BrowseColumnInfo(
+                        key: $0.key,
+                        cardsModeLabel: $0.cardsModeLabel,
+                        notesModeLabel: $0.notesModeLabel,
+                        isSortableInCardsMode: $0.sortingCards != .none,
+                        isSortableInNotesMode: $0.sortingNotes != .none
+                    )
+                }
+            }
+        )
+    }
+}
+
+extension Request where Response == BrowseRowData {
+    public static func browserRow(for id: Int64) -> Self {
+        Self(
+            serviceId: ServiceID.search,
+            methodId: SearchMethod.browserRowForId,
+            encode: {
+                var proto = Anki_Generic_Int64()
+                proto.val = id
+                return try proto.serializedData()
+            },
+            decode: { bytes in
+                let resp = try Anki_Search_BrowserRow(serializedBytes: bytes)
+                return BrowseRowData(
+                    cells: resp.cells.map(\.text),
+                    color: BrowseRowColor(rawValue: resp.color.rawValue) ?? .default
+                )
+            }
+        )
+    }
+}
+
+extension Request where Response == Void {
+    public static func setActiveBrowserColumns(_ keys: [String]) -> Self {
+        Self(
+            serviceId: ServiceID.search,
+            methodId: SearchMethod.setActiveBrowserColumns,
+            encode: {
+                var proto = Anki_Generic_StringList()
+                proto.vals = keys
+                return try proto.serializedData()
+            },
+            decode: { _ in () }
+        )
+    }
+
+    public static func setBrowserShowNotesMode(_ showNotes: Bool) -> Self {
+        Self(
+            serviceId: ServiceID.config,
+            methodId: ConfigMethod.setConfigBool,
+            encode: {
+                var proto = Anki_Config_SetConfigBoolRequest()
+                proto.key = .browserTableShowNotesMode
+                proto.value = showNotes
+                proto.undoable = false
+                return try proto.serializedData()
+            },
+            decode: { _ in () }
         )
     }
 }

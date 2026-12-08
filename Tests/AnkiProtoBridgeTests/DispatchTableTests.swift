@@ -161,6 +161,15 @@ struct DispatchTableTests {
         Method(ServiceID.cardRendering, CardRenderingMethod.renderUncommittedCard, "render_uncommitted_card"),
         Method(ServiceID.cardRendering, CardRenderingMethod.compareAnswer, "compare_answer"),
         Method(ServiceID.cardRendering, CardRenderingMethod.extractClozeForTyping, "extract_cloze_for_typing"),
+        // backend_config_service (9)
+        Method(ServiceID.config, ConfigMethod.setConfigBool, "set_config_bool"),
+        // backend_search_service (29)
+        Method(ServiceID.search, SearchMethod.searchCards, "search_cards"),
+        Method(ServiceID.search, SearchMethod.searchNotes, "search_notes"),
+        Method(ServiceID.search, SearchMethod.findAndReplace, "find_and_replace"),
+        Method(ServiceID.search, SearchMethod.allBrowserColumns, "all_browser_columns"),
+        Method(ServiceID.search, SearchMethod.browserRowForId, "browser_row_for_id"),
+        Method(ServiceID.search, SearchMethod.setActiveBrowserColumns, "set_active_browser_columns"),
         // AnkiBackend's own RPCs, which no bridge factory covers.
         Method(AnkiBackend.Service.collection, AnkiBackend.CollectionMethod.open, "open_collection"),
         Method(AnkiBackend.Service.collection, AnkiBackend.CollectionMethod.close, "close_collection"),

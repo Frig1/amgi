@@ -62,6 +62,21 @@ extension NoteClient: DependencyKey {
                     return results
                 }
             },
+            searchSortedNoteIDs: { query, sortColumn, reverse in
+                try await backendOffload { try notes.searchSortedNoteIds(query, sortColumn, reverse) }
+            },
+            searchSortedCardIDs: { query, sortColumn, reverse in
+                try await backendOffload { try notes.searchSortedCardIds(query, sortColumn, reverse) }
+            },
+            allBrowserColumns: {
+                try await backendOffload { try notes.allBrowserColumns() }
+            },
+            configureBrowser: { showNotesMode, columns in
+                try await backendOffload { try notes.configureBrowser(showNotesMode, columns) }
+            },
+            browserRow: { id in
+                try await backendOffload { try notes.browserRow(id) }
+            },
             save: { note in
                 try await backendOffload { try notes.saveNote(note) }
             },

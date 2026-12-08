@@ -5,6 +5,7 @@
 
 import AnkiKit
 import AppCore
+import AppShared
 import SwiftUI
 import Theme
 
@@ -17,26 +18,25 @@ struct BrowseContent: View {
     @Bindable var model: BrowseModel
     @Binding var selectionState: BrowseSelectionState
     let onSwipeDelete: (NoteRecord) -> Void
+    var onSwipeDeleteCard: (CardID) -> Void = { _ in }
 
     var body: some View {
         statefulContent
             .safeAreaInset(edge: .top) {
-                if !model.allDecks.isEmpty || !model.allTags.isEmpty {
-                    filterBar
-                }
+                filterBar
             }
     }
 
     @ViewBuilder
     private var statefulContent: some View {
-        if model.notes.isEmpty && !model.isLoading && model.searchText.isEmpty
+        if model.isCurrentResultEmpty && !model.isLoading && model.searchText.isEmpty
             && model.activeDeck == nil && model.activeTag == nil {
             ContentUnavailableView(
-                "Browse Notes",
+                model.mode == .notes ? "Browse Notes" : "Browse Cards",
                 systemImage: "magnifyingglass",
                 description: Text("Search by content, tags, or filter by deck.")
             )
-        } else if model.notes.isEmpty && !model.isLoading && model.searchFailed {
+        } else if model.isCurrentResultEmpty && !model.isLoading && model.searchFailed {
             ContentUnavailableView {
                 Label("Search Failed", systemImage: "exclamationmark.triangle")
             } description: {
@@ -46,10 +46,12 @@ struct BrowseContent: View {
                     Task { await model.performSearch(debounce: .zero) }
                 }
             }
-        } else if model.notes.isEmpty && !model.isLoading {
+        } else if model.isCurrentResultEmpty && !model.isLoading {
             ContentUnavailableView.search(text: model.searchText)
-        } else {
+        } else if model.mode == .notes {
             noteList
+        } else {
+            cardList
         }
     }
 
@@ -162,6 +164,94 @@ struct BrowseContent: View {
 
     /// Lazy-load stub notes when they scroll on screen, and page in the next
     /// batch as the last row appears.
+    private var cardList: some View {
+        List(selection: cardListSelection) {
+            ForEach(model.visibleCardIDs, id: \.self) { cardId in
+                let card = model.cardRecords[cardId]
+                let note = card.flatMap { model.cardParentNotes[$0.nid] }
+                cardRow(cardId: cardId, card: card, note: note)
+                    .listRowBackground(note.map { NoteMark.isMarked(tags: $0.tags) } == true ? NoteMark.rowBackground : nil)
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        Button(role: .destructive) {
+                            onSwipeDeleteCard(cardId)
+                        } label: {
+                            Label("Delete", systemImage: "trash")
+                        }
+                    }
+            }
+
+            if model.isLoading {
+                ProgressView()
+                    .frame(maxWidth: .infinity)
+            }
+        }
+        #if os(iOS)
+        .environment(\.editMode, editMode)
+        #endif
+    }
+
+    private var cardListSelection: Binding<Set<CardID>>? {
+        #if os(iOS)
+        Binding(
+            get: { selectionState.selectedCardIDs },
+            set: { ids in
+                guard selectionState.isSelectMode else { return }
+                selectionState.selectedCardIDs = ids
+            }
+        )
+        #else
+        nil
+        #endif
+    }
+
+    @ViewBuilder
+    private func cardRow(cardId: CardID, card: CardRecord?, note: NoteRecord?) -> some View {
+        let notetypeName = note.flatMap { model.notetypeNames[$0.mid] }
+        let rowView = CardRowView(cardId: cardId, card: card, note: note, notetypeName: notetypeName)
+            .onAppear { onCardRowAppear(cardId) }
+
+        HStack {
+            if selectionState.isSelectMode {
+                rowView
+            } else {
+                HStack {
+                    if let note {
+                        NavigationLink {
+                            NoteEditingDestinationView(note: note) {
+                                Task { await model.performSearch() }
+                            }
+                        } label: {
+                            rowView
+                        }
+                    } else {
+                        rowView
+                    }
+                    CardContextMenu(cardId: cardId, noteId: note?.id) {
+                        Task { await model.performSearch() }
+                    }
+                }
+                .contentShape(Rectangle())
+                .simultaneousGesture(
+                    LongPressGesture(minimumDuration: 0.5).onEnded { _ in
+                        selectionState.enterSelectMode(preselectCard: cardId)
+                    }
+                )
+                .accessibilityAction(named: "Select") {
+                    selectionState.enterSelectMode(preselectCard: cardId)
+                }
+            }
+        }
+    }
+
+    private func onCardRowAppear(_ cardId: CardID) {
+        if model.cardRecords[cardId] == nil {
+            Task { await model.fetchCardDetails(id: cardId) }
+        }
+        if cardId == model.visibleCardIDs.last {
+            Task { await model.loadNextPage() }
+        }
+    }
+
     private func onRowAppear(_ note: NoteRecord) {
         if note.sfld == "Loading..." {
             Task { await model.fetchNoteDetails(id: note.id) }
@@ -175,6 +265,16 @@ struct BrowseContent: View {
 
     private var filterBar: some View {
         VStack(spacing: 0) {
+            Picker("Browse Mode", selection: $model.mode) {
+                ForEach(BrowseMode.allCases) { mode in
+                    Text(mode.rawValue).tag(mode)
+                }
+            }
+            .pickerStyle(.segmented)
+            .padding(.horizontal)
+            .padding(.top, AmgiSpacing.xs)
+            .padding(.bottom, AmgiSpacing.xs)
+
             if !model.allDecks.isEmpty {
                 deckFilterBar
             }

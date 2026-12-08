@@ -15,6 +15,11 @@ import DependenciesMacros
 public struct NotesService: Sendable {
     public var getNote: @Sendable (_ noteId: NoteID) throws -> NoteRecord
     public var searchNoteIds: @Sendable (_ query: String) throws -> [NoteID]
+    public var searchSortedNoteIds: @Sendable (_ query: String, _ sortColumn: String?, _ reverse: Bool) throws -> [NoteID]
+    public var searchSortedCardIds: @Sendable (_ query: String, _ sortColumn: String?, _ reverse: Bool) throws -> [CardID]
+    public var allBrowserColumns: @Sendable () throws -> [BrowseColumnInfo]
+    public var configureBrowser: @Sendable (_ showNotesMode: Bool, _ columns: [String]) throws -> Void
+    public var browserRow: @Sendable (_ id: Int64) throws -> BrowseRowData
     public var saveNote: @Sendable (_ note: NoteRecord) throws -> Void
     public var deleteNote: @Sendable (_ noteId: NoteID) throws -> Void
     public var newNote: @Sendable (_ notetypeId: NotetypeID) throws -> NewNoteTemplate
@@ -36,6 +41,22 @@ extension NotesService: DependencyKey {
             },
             searchNoteIds: { query in
                 try backend.invoke(.searchNoteIds(query: query))
+            },
+            searchSortedNoteIds: { query, sortColumn, reverse in
+                try backend.invoke(.searchNoteIds(query: query, sortColumn: sortColumn, reverse: reverse))
+            },
+            searchSortedCardIds: { query, sortColumn, reverse in
+                try backend.invoke(.searchCardIds(query: query, sortColumn: sortColumn, reverse: reverse))
+            },
+            allBrowserColumns: {
+                try backend.invoke(.allBrowserColumns)
+            },
+            configureBrowser: { showNotesMode, columns in
+                try backend.invoke(.setBrowserShowNotesMode(showNotesMode))
+                try backend.invoke(.setActiveBrowserColumns(columns))
+            },
+            browserRow: { id in
+                try backend.invoke(.browserRow(for: id))
             },
             saveNote: { note in
                 try backend.invoke(.updateNote(note))

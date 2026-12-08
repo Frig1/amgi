@@ -59,3 +59,56 @@ struct NoteRowView: View {
         .padding(.vertical, 2)
     }
 }
+
+struct CardRowView: View {
+    @Environment(\.palette) private var palette
+    let cardId: CardID
+    let card: CardRecord?
+    let note: NoteRecord?
+    let notetypeName: String?
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: AmgiSpacing.xs) {
+            HStack(spacing: AmgiSpacing.sm) {
+                if let flag = card.map({ UInt32($0.flags) & 0b111 }), flag > 0 {
+                    Image(systemName: "flag.fill")
+                        .amgiFont(.micro)
+                        .foregroundStyle(CardFlag.color(flag))
+                }
+                Text(note?.sfld ?? "Loading...")
+                    .amgiFont(.body)
+                    .lineLimit(1)
+            }
+            if let subtitle = composeCardSubtitle() {
+                Text(subtitle)
+                    .amgiFont(.caption)
+                    .foregroundStyle(palette.textSecondary)
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+            }
+        }
+        .padding(.vertical, AmgiSpacing.xxs)
+    }
+
+    private func composeCardSubtitle() -> String? {
+        var parts: [String] = []
+        if let notetypeName, !notetypeName.isEmpty {
+            if let card {
+                parts.append("\(notetypeName) · Card \(card.ord + 1)")
+            } else {
+                parts.append(notetypeName)
+            }
+        } else if let card {
+            parts.append("Card \(card.ord + 1)")
+        }
+        if let card, card.queue == -1 {
+            parts.append("Suspended")
+        } else if let card, card.queue == -2 || card.queue == -3 {
+            parts.append("Buried")
+        }
+        if let tags = note?.tags, !tags.trimmingCharacters(in: .whitespaces).isEmpty {
+            parts.append(tags)
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}

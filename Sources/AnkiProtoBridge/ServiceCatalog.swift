@@ -130,6 +130,13 @@ enum SearchMethod {
     static let searchCards: UInt32 = 1
     static let searchNotes: UInt32 = 2
     static let findAndReplace: UInt32 = 5
+    static let allBrowserColumns: UInt32 = 6
+    static let browserRowForId: UInt32 = 7
+    static let setActiveBrowserColumns: UInt32 = 8
+}
+
+enum ConfigMethod {
+    static let setConfigBool: UInt32 = 6
 }
 
 enum SyncMethod {
