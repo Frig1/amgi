@@ -316,3 +316,65 @@ private func makeSimulationProto(_ input: FsrsSimulationRequest) -> Anki_Schedul
     }
     return proto
 }
+
+// MARK: - customStudy
+
+extension Request where Response == CustomStudyDefaults {
+    public static func customStudyDefaults(deckId: DeckID) -> Self {
+        Self(
+            serviceId: ServiceID.scheduler,
+            methodId: SchedulerMethod.customStudyDefaults,
+            encode: {
+                var proto = Anki_Scheduler_CustomStudyDefaultsRequest()
+                proto.deckID = deckId.rawValue
+                return try proto.serializedData()
+            },
+            decode: { bytes in
+                let resp = try Anki_Scheduler_CustomStudyDefaultsResponse(serializedBytes: bytes)
+                return CustomStudyDefaults(
+                    extendNew: Int(resp.extendNew),
+                    extendReview: Int(resp.extendReview),
+                    availableNew: Int(resp.availableNew),
+                    availableReview: Int(resp.availableReview),
+                    tags: resp.tags.map {
+                        CustomStudyTagDefault(name: $0.name, include: $0.include, exclude: $0.exclude)
+                    }
+                )
+            }
+        )
+    }
+}
+
+extension Request where Response == Void {
+    public static func customStudy(deckId: DeckID, action: CustomStudyAction) -> Self {
+        Self(
+            serviceId: ServiceID.scheduler,
+            methodId: SchedulerMethod.customStudy,
+            encode: {
+                var proto = Anki_Scheduler_CustomStudyRequest()
+                proto.deckID = deckId.rawValue
+                switch action {
+                case .increaseNew(let delta):
+                    proto.newLimitDelta = delta
+                case .increaseReview(let delta):
+                    proto.reviewLimitDelta = delta
+                case .reviewForgotten(let days):
+                    proto.forgotDays = days
+                case .reviewAhead(let days):
+                    proto.reviewAheadDays = days
+                case .previewNew(let days):
+                    proto.previewDays = days
+                case .cram(let kind, let limit, let includeTags, let excludeTags):
+                    var cram = Anki_Scheduler_CustomStudyRequest.Cram()
+                    cram.kind = Anki_Scheduler_CustomStudyRequest.Cram.CramKind(rawValue: kind.rawValue) ?? .due
+                    cram.cardLimit = limit
+                    cram.tagsToInclude = includeTags
+                    cram.tagsToExclude = excludeTags
+                    proto.cram = cram
+                }
+                return try proto.serializedData()
+            },
+            decode: { _ in () }
+        )
+    }
+}

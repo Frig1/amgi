@@ -31,6 +31,8 @@ public struct DecksService: Sendable {
     /// Raises today's new/review limits for a deck by the given deltas —
     /// Anki's "custom study → increase today's limit".
     public var extendLimits: @Sendable (_ deckId: DeckID, _ newDelta: Int32, _ reviewDelta: Int32) throws -> Void
+    public var customStudyDefaults: @Sendable (_ deckId: DeckID) throws -> CustomStudyDefaults
+    public var customStudy: @Sendable (_ deckId: DeckID, _ action: CustomStudyAction) throws -> Void
     public var fetchDeckConfigContext: @Sendable (_ deckId: DeckID) throws -> DeckConfigsForUpdate
     public var getDeckConfig: @Sendable (_ deckId: DeckID) throws -> DeckConfig
     public var updateDeckConfig: @Sendable (
@@ -106,6 +108,12 @@ extension DecksService: DependencyKey {
             },
             extendLimits: { deckId, newDelta, reviewDelta in
                 try backend.invoke(.extendLimits(deckId: deckId, newDelta: newDelta, reviewDelta: reviewDelta))
+            },
+            customStudyDefaults: { deckId in
+                try backend.invoke(.customStudyDefaults(deckId: deckId))
+            },
+            customStudy: { deckId, action in
+                try backend.invoke(.customStudy(deckId: deckId, action: action))
             },
             fetchDeckConfigContext: { deckId in
                 try backend.invoke(.deckConfigsForUpdate(deckId: deckId))

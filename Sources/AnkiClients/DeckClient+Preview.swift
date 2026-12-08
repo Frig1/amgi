@@ -30,6 +30,19 @@ extension DeckClient {
         },
         saveFilteredDeck: { _ in DeckCreation(id: DeckID(998), changes: CollectionChanges()) },
         extendLimits: { _, _, _ in },
+        customStudyDefaults: { _ in
+            CustomStudyDefaults(
+                extendNew: 20,
+                extendReview: 50,
+                availableNew: 120,
+                availableReview: 85,
+                tags: [
+                    CustomStudyTagDefault(name: "vocab", include: false, exclude: false),
+                    CustomStudyTagDefault(name: "leech", include: false, exclude: false),
+                ]
+            )
+        },
+        customStudy: { _, _ in },
         fetchDeckConfigContext: { _ in
             throw PreviewClientError.notImplementedInPreview("fetchDeckConfigContext")
         },

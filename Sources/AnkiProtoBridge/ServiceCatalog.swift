@@ -74,6 +74,8 @@ enum SchedulerMethod {
     static let rebuildFilteredDeck: UInt32 = 16
     static let scheduleCardsAsNew: UInt32 = 17
     static let setDueDate: UInt32 = 19
+    static let customStudy: UInt32 = 27
+    static let customStudyDefaults: UInt32 = 28
     static let computeFsrsParams: UInt32 = 30
     static let simulateFsrsReview: UInt32 = 33
     static let simulateFsrsWorkload: UInt32 = 34

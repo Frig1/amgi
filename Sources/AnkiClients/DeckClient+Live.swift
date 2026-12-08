@@ -74,6 +74,15 @@ extension DeckClient: DependencyKey {
                     logger.info("Extended limits for deck \(deckId): new+\(newDelta) review+\(reviewDelta)")
                 }
             },
+            customStudyDefaults: { deckId in
+                try await backendOffload { try decks.customStudyDefaults(deckId) }
+            },
+            customStudy: { deckId, action in
+                try await backendOffload {
+                    try decks.customStudy(deckId, action)
+                    logger.info("Started custom study for deck \(deckId)")
+                }
+            },
             fetchDeckConfigContext: { deckId in
                 try await backendOffload { try decks.fetchDeckConfigContext(deckId) }
             },

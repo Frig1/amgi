@@ -80,6 +80,8 @@ struct DispatchTableTests {
         Method(ServiceID.scheduler, SchedulerMethod.rebuildFilteredDeck, "rebuild_filtered_deck"),
         Method(ServiceID.scheduler, SchedulerMethod.scheduleCardsAsNew, "schedule_cards_as_new"),
         Method(ServiceID.scheduler, SchedulerMethod.setDueDate, "set_due_date"),
+        Method(ServiceID.scheduler, SchedulerMethod.customStudy, "custom_study"),
+        Method(ServiceID.scheduler, SchedulerMethod.customStudyDefaults, "custom_study_defaults"),
         Method(ServiceID.scheduler, SchedulerMethod.computeFsrsParams, "compute_fsrs_params"),
         Method(ServiceID.scheduler, SchedulerMethod.simulateFsrsReview, "simulate_fsrs_review"),
         Method(ServiceID.scheduler, SchedulerMethod.simulateFsrsWorkload, "simulate_fsrs_workload"),
