@@ -143,4 +143,23 @@ import AnkiKit
             #expect(try backend.invoke(.searchNoteIds(query: "after")).isEmpty)
         }
     }
+
+    @Test func browserColumns_andSearchCardIds_returnRowData() throws {
+        try withScratchCollection("notes-browser-columns") { backend, _ in
+            _ = try addBasicNote(backend, front: "alpha", back: "one")
+
+            let columns = try backend.invoke(.allBrowserColumns)
+            #expect(!columns.isEmpty)
+
+            try backend.invoke(.setBrowserShowNotesMode(false))
+            try backend.invoke(.setActiveBrowserColumns(["note", "deck"]))
+
+            let cardIds = try backend.invoke(.searchCardIds(query: "deck:Default", sortColumn: "noteFld", reverse: false))
+            #expect(cardIds.count == 1)
+
+            let cardId = try #require(cardIds.first)
+            let row = try backend.invoke(.browserRow(for: cardId.rawValue))
+            #expect(row.cells.count == 2)
+        }
+    }
 }

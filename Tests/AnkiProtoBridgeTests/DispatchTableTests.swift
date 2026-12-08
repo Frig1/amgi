@@ -164,9 +164,6 @@ struct DispatchTableTests {
         // backend_config_service (9)
         Method(ServiceID.config, ConfigMethod.setConfigBool, "set_config_bool"),
         // backend_search_service (29)
-        Method(ServiceID.search, SearchMethod.searchCards, "search_cards"),
-        Method(ServiceID.search, SearchMethod.searchNotes, "search_notes"),
-        Method(ServiceID.search, SearchMethod.findAndReplace, "find_and_replace"),
         Method(ServiceID.search, SearchMethod.allBrowserColumns, "all_browser_columns"),
         Method(ServiceID.search, SearchMethod.browserRowForId, "browser_row_for_id"),
         Method(ServiceID.search, SearchMethod.setActiveBrowserColumns, "set_active_browser_columns"),

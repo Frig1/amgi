@@ -194,6 +194,7 @@ struct BrowseSearchTests {
                 log.record(query)
                 return []
             }
+            $0.noteClient.allBrowserColumns = { [] }
             $0.deckClient.fetchAll = { [] }
             $0.tagClient.getAllTags = { [] }
             $0.notetypesService.getNotetypeNames = { [] }
