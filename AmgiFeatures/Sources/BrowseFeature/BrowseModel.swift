@@ -154,6 +154,7 @@ final class BrowseModel {
             let results = try await noteClient.search(query, nil)
             guard !Task.isCancelled else { return }
             searchFailed = false
+            firstCardIDs = [:]
             allNotes = results
             notes = Array(results.prefix(pageSize))
             hasMorePages = results.count > pageSize

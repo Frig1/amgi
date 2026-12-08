@@ -42,6 +42,12 @@ struct ChangeNotetypeSheet: View {
                     )
                 } else if isLoading && allNotetypes.isEmpty {
                     ProgressView()
+                } else if allNotetypes.isEmpty {
+                    ContentUnavailableView(
+                        "No Other Note Types",
+                        systemImage: "square.stack.3d.up.slash",
+                        description: Text("Create another note type before changing these notes.")
+                    )
                 } else {
                     formContent
                 }
@@ -62,7 +68,12 @@ struct ChangeNotetypeSheet: View {
                         Button("Save") {
                             Task { await apply() }
                         }
-                        .disabled(info == nil || noteIDs.isEmpty || hasMixedNotetypes)
+                        .disabled(
+                            info == nil
+                            || noteIDs.isEmpty
+                            || hasMixedNotetypes
+                            || targetNotetypeId == sourceNotetypeID
+                        )
                     }
                 }
             }
@@ -152,10 +163,12 @@ struct ChangeNotetypeSheet: View {
         isLoading = true
         defer { isLoading = false }
         do {
-            let list = try await notetypesClient.listAll().sorted { $0.name < $1.name }
+            let list = try await notetypesClient.listAll()
+                .filter { $0.id != sourceNotetypeID }
+                .sorted { $0.name < $1.name }
             allNotetypes = list
             if targetNotetypeId == nil {
-                targetNotetypeId = list.first(where: { $0.id != sourceNotetypeID })?.id ?? sourceNotetypeID
+                targetNotetypeId = list.first?.id
             }
         } catch {
             errorMessage = error.localizedDescription
@@ -164,12 +177,17 @@ struct ChangeNotetypeSheet: View {
 
     private func loadMappingInfo() async {
         guard let sourceNotetypeID, let targetNotetypeId, !hasMixedNotetypes else { return }
+        info = nil
+        fieldMapping = []
+        templateMapping = []
         do {
             let fetched = try await notetypesClient.getChangeNotetypeInfo(sourceNotetypeID, targetNotetypeId)
+            guard !Task.isCancelled else { return }
             info = fetched
             fieldMapping = fetched.defaultNewFields
             templateMapping = fetched.defaultNewTemplates
         } catch {
+            guard !Task.isCancelled else { return }
             errorMessage = error.localizedDescription
         }
     }

@@ -28,7 +28,6 @@ package struct BrowseView: View {
     @State private var destination: BrowseDestination?
     @State private var pendingTool: BrowseTool?
     @State private var bulkDueDateSpec = "0"
-    @State private var changeNotetypeSources: Set<NotetypeID> = []
     @FocusState private var searchFocused: Bool
 
     package init() {
@@ -199,15 +198,17 @@ package struct BrowseView: View {
         }
         .sheet(item: Binding(
             get: {
-                if case .changeNotetype(let noteIDs) = destination { return NoteBatchBox(noteIDs: noteIDs) }
+                if case .changeNotetype(let noteIDs, let sources) = destination {
+                    return ChangeNotetypeBox(noteIDs: noteIDs, sourceNotetypes: sources)
+                }
                 return nil
             },
             set: { if $0 == nil, case .changeNotetype = destination { destination = nil } }
         )) { box in
             ChangeNotetypeSheet(
                 noteIDs: box.noteIDs,
-                sourceNotetypeID: changeNotetypeSources.count == 1 ? changeNotetypeSources.first : nil,
-                hasMixedNotetypes: changeNotetypeSources.count != 1
+                sourceNotetypeID: box.sourceNotetypes.count == 1 ? box.sourceNotetypes.first : nil,
+                hasMixedNotetypes: box.sourceNotetypes.count != 1
             ) {
                 Task {
                     selectionState.exitSelectMode()
@@ -413,8 +414,8 @@ package struct BrowseView: View {
     private func openChangeNotetype() {
         let ids = selectionState.selectedNoteIDs
         Task {
-            changeNotetypeSources = await model.sourceNotetypeIDs(for: ids)
-            destination = .changeNotetype(Array(ids))
+            let sources = await model.sourceNotetypeIDs(for: ids)
+            destination = .changeNotetype(Array(ids), sourceNotetypes: sources)
         }
     }
 
@@ -439,4 +440,10 @@ private struct CardBatchBox: Identifiable {
 private struct NoteBatchBox: Identifiable {
     let id = UUID()
     let noteIDs: [NoteID]
+}
+
+private struct ChangeNotetypeBox: Identifiable {
+    let id = UUID()
+    let noteIDs: [NoteID]
+    let sourceNotetypes: Set<NotetypeID>
 }

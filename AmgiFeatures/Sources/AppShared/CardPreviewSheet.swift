@@ -43,6 +43,10 @@ public struct CardPreviewSheet: View {
     @State private var side: Side = .front
     @State private var previewState: PreviewState = .loading
 
+    private var currentCardId: CardID? {
+        cardIDs.indices.contains(selectedIndex) ? cardIDs[selectedIndex] : nil
+    }
+
     public init(noteId: NoteID?, initialCardId: CardID? = nil) {
         self.noteId = noteId
         self.initialCardId = initialCardId
@@ -66,8 +70,9 @@ public struct CardPreviewSheet: View {
                 }
             }
             .task { await loadCards() }
-            .onChange(of: selectedIndex) { _, _ in
-                Task { await renderCurrentCard() }
+            .task(id: currentCardId) {
+                guard let currentCardId else { return }
+                await renderCard(currentCardId)
             }
         }
     }
@@ -124,7 +129,11 @@ public struct CardPreviewSheet: View {
                 Text(errorMessage)
             } actions: {
                 Button("Try Again") {
-                    Task { await renderCurrentCard() }
+                    if let currentCardId {
+                        Task { await renderCard(currentCardId) }
+                    } else {
+                        Task { await loadCards() }
+                    }
                 }
             }
         case .rendered(let rendered):
@@ -156,26 +165,26 @@ public struct CardPreviewSheet: View {
             if let initialCardId, let idx = cardIDs.firstIndex(of: initialCardId) {
                 selectedIndex = idx
             }
-            await renderCurrentCard()
+            if cardIDs.isEmpty {
+                previewState = .empty
+            }
         } catch {
+            guard !Task.isCancelled else { return }
             previewState = .failed(error.localizedDescription)
         }
     }
 
-    private func renderCurrentCard() async {
-        guard cardIDs.indices.contains(selectedIndex) else {
-            previewState = .empty
-            return
-        }
+    private func renderCard(_ cardId: CardID) async {
         previewState = .loading
-        let cardId = cardIDs[selectedIndex]
         let service = cardRenderingService
         do {
             let result = try await Task.detached(priority: .userInitiated) {
                 try service.renderCard(cardId)
             }.value
+            guard !Task.isCancelled else { return }
             previewState = .rendered(result)
         } catch {
+            guard !Task.isCancelled else { return }
             previewState = .failed(error.localizedDescription)
         }
     }
