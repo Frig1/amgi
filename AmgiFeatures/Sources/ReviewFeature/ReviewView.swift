@@ -66,6 +66,7 @@ package struct ReviewView: View {
     @Shared(.appStorage(ReviewPreferences.Keys.gestureDoubleTap))
     private var gestureDoubleTap: String = ReviewGestureAction.none.rawValue
 
+    @Environment(\.requestAutoSync) private var requestAutoSync
     @State private var session: ReviewSession
     @State private var destination: ReviewDestination?
 
@@ -109,7 +110,13 @@ package struct ReviewView: View {
         }
         .onDisappear {
             ReviewAudioSession.release()
+            let reviewed = session.sessionStats.reviewed
+            let shouldAutoSync = reviewed > 0
+                && UserDefaults.standard.bool(forKey: SyncPreferences.Keys.autoSyncOnSessionEndForCurrentUser())
             Task { await writeWidgetSnapshot() }
+            if shouldAutoSync {
+                requestAutoSync()
+            }
         }
     }
 }

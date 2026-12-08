@@ -6,8 +6,11 @@
 //
 
 package import SwiftUI
+import AppCore
 import AppShared
+import AnkiSync
 import Dependencies
+import Sharing
 
 /// The whole sync flow behind one modifier: the trigger (published as
 /// `EnvironmentValues.startSync` so any toolbar below can fire it), the
@@ -26,10 +29,22 @@ private struct SyncFlowModifier: ViewModifier {
 
     @State private var toast = SyncToastController()
     @State private var showSheet = false
+    @State private var hasAutoSyncedOnLaunch = false
+    @Shared(.syncMode) private var syncMode
 
     func body(content: Content) -> some View {
         content
             .environment(\.startSync, SyncAction(toast: toast))
+            .environment(\.requestAutoSync, AutoSyncTrigger {
+                autoSyncIfReady()
+            })
+            .task {
+                guard !hasAutoSyncedOnLaunch else { return }
+                hasAutoSyncedOnLaunch = true
+                if UserDefaults.standard.bool(forKey: SyncPreferences.Keys.autoSyncOnLaunchForCurrentUser()) {
+                    autoSyncIfReady()
+                }
+            }
             .sheet(isPresented: $showSheet) {
                 store.invalidateAll()
                 onFinished()
@@ -46,6 +61,14 @@ private struct SyncFlowModifier: ViewModifier {
                 if case .success = newState { store.invalidateAll() }
             }
             .syncToastOverlay(toast.toast, onDismiss: { toast.dismiss() })
+    }
+
+    private func autoSyncIfReady() {
+        guard syncMode != .local,
+              KeychainHelper.loadEndpoint() != nil,
+              KeychainHelper.loadHostKey() != nil
+        else { return }
+        SyncAction(toast: toast)()
     }
 }
 
