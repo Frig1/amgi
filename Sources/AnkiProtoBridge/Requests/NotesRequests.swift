@@ -183,25 +183,27 @@ extension Request where Response == Int {
 
 // MARK: - searchNotes / searchCards / browser columns
 
+private func encodeSearchRequest(query: String, sortColumn: String?, reverse: Bool) throws -> Data {
+    var proto = Anki_Search_SearchRequest()
+    proto.search = query.isEmpty ? "deck:*" : query
+    if let sortColumn, !sortColumn.isEmpty {
+        proto.order = Anki_Search_SortOrder.with {
+            $0.builtin = Anki_Search_SortOrder.Builtin.with {
+                $0.column = sortColumn
+                $0.reverse = reverse
+            }
+        }
+    }
+    return try proto.serializedData()
+}
+
 extension Request where Response == [NoteID] {
     /// Runs a note search and returns the matching note ids in match order.
     public static func searchNoteIds(query: String, sortColumn: String? = nil, reverse: Bool = false) -> Self {
         Self(
             serviceId: ServiceID.search,
             methodId: SearchMethod.searchNotes,
-            encode: {
-                var proto = Anki_Search_SearchRequest()
-                proto.search = query.isEmpty ? "deck:*" : query
-                if let sortColumn, !sortColumn.isEmpty {
-                    proto.order = Anki_Search_SortOrder.with {
-                        $0.builtin = Anki_Search_SortOrder.Builtin.with {
-                            $0.column = sortColumn
-                            $0.reverse = reverse
-                        }
-                    }
-                }
-                return try proto.serializedData()
-            },
+            encode: { try encodeSearchRequest(query: query, sortColumn: sortColumn, reverse: reverse) },
             decode: { bytes in
                 let resp = try Anki_Search_SearchResponse(serializedBytes: bytes)
                 return resp.ids.map { NoteID($0) }
@@ -216,19 +218,7 @@ extension Request where Response == [CardID] {
         Self(
             serviceId: ServiceID.search,
             methodId: SearchMethod.searchCards,
-            encode: {
-                var proto = Anki_Search_SearchRequest()
-                proto.search = query.isEmpty ? "deck:*" : query
-                if let sortColumn, !sortColumn.isEmpty {
-                    proto.order = Anki_Search_SortOrder.with {
-                        $0.builtin = Anki_Search_SortOrder.Builtin.with {
-                            $0.column = sortColumn
-                            $0.reverse = reverse
-                        }
-                    }
-                }
-                return try proto.serializedData()
-            },
+            encode: { try encodeSearchRequest(query: query, sortColumn: sortColumn, reverse: reverse) },
             decode: { bytes in
                 let resp = try Anki_Search_SearchResponse(serializedBytes: bytes)
                 return resp.ids.map { CardID($0) }
