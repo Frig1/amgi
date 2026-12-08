@@ -109,4 +109,15 @@ import AnkiKit
             #expect(throws: (any Error).self) { try backend.invoke(.getCard(id: card)) }
         }
     }
+
+    @Test func customStudyDefaults_andCustomStudy_increaseNewLimit() throws {
+        try withScratchCollection("sched-custom-study") { backend, _ in
+            _ = try addCard(backend)
+            let defaults = try backend.invoke(.customStudyDefaults(deckId: DeckID(1)))
+            #expect(defaults.availableNew >= 0)
+
+            try backend.invoke(.customStudy(deckId: DeckID(1), action: .increaseNew(5)))
+            #expect(try backend.invoke(.deckCounts(for: DeckID(1)))?.newCount == 1)
+        }
+    }
 }
