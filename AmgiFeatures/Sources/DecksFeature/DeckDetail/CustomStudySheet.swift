@@ -50,14 +50,19 @@ struct CustomStudySheet: View {
         }
     }
 
+    private enum LoadState {
+        case loading
+        case loaded(CustomStudyDefaults)
+        case failed(String)
+    }
+
     @Dependency(\.deckClient) private var deckClient
     @Dependency(\.collectionStore) private var store
     @Environment(\.dismiss) private var dismiss
     @Environment(\.palette) private var palette
 
     @State private var preset: Preset = .reviewAhead
-    @State private var defaults: CustomStudyDefaults?
-    @State private var loadError: String?
+    @State private var loadState: LoadState = .loading
     @State private var errorMessage: String?
     @State private var isSubmitting = false
 
@@ -70,19 +75,29 @@ struct CustomStudySheet: View {
     @State private var excludeTags: Set<String> = []
     @State private var tagSearch = ""
 
+    private var loadedDefaults: CustomStudyDefaults? {
+        if case .loaded(let d) = loadState { return d }
+        return nil
+    }
+
     var body: some View {
         NavigationStack {
             Group {
-                if let defaults {
-                    form(defaults)
-                } else if let loadError {
-                    ContentUnavailableView(
-                        "Couldn't load custom study",
-                        systemImage: "exclamationmark.triangle",
-                        description: Text(loadError)
-                    )
-                } else {
+                switch loadState {
+                case .loading:
                     ProgressView()
+                case .loaded(let defaults):
+                    form(defaults)
+                case .failed(let loadError):
+                    ContentUnavailableView {
+                        Label("Couldn't load custom study", systemImage: "exclamationmark.triangle")
+                    } description: {
+                        Text(loadError)
+                    } actions: {
+                        Button("Try Again") {
+                            Task { await loadDefaults(force: true) }
+                        }
+                    }
                 }
             }
             .navigationTitle("Custom Study")
@@ -101,7 +116,7 @@ struct CustomStudySheet: View {
                         Button("Start") {
                             Task { await submit() }
                         }
-                        .disabled(!canSubmit || defaults == nil)
+                        .disabled(!canSubmit || loadedDefaults == nil)
                     }
                 }
             }
@@ -298,17 +313,18 @@ struct CustomStudySheet: View {
         return v
     }
 
-    private func loadDefaults() async {
-        guard defaults == nil else { return }
+    private func loadDefaults(force: Bool = false) async {
+        if !force, case .loaded = loadState { return }
+        loadState = .loading
         do {
             let loaded = try await deckClient.customStudyDefaults(deckId)
-            defaults = loaded
+            loadState = .loaded(loaded)
             if loaded.extendNew > 0 { newDeltaText = String(loaded.extendNew) }
             if loaded.extendReview > 0 { reviewDeltaText = String(loaded.extendReview) }
             includeTags = Set(loaded.tags.filter(\.include).map(\.name))
             excludeTags = Set(loaded.tags.filter(\.exclude).map(\.name))
         } catch {
-            loadError = error.localizedDescription
+            loadState = .failed(error.localizedDescription)
         }
     }
 
