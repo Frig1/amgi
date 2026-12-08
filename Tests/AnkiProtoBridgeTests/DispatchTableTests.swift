@@ -55,6 +55,7 @@ struct DispatchTableTests {
         // backend_cards_service (5)
         Method(ServiceID.cards, CardsMethod.getCard, "get_card"),
         Method(ServiceID.cards, CardsMethod.removeCards, "remove_cards"),
+        Method(ServiceID.cards, CardsMethod.setDeck, "set_deck"),
         Method(ServiceID.cards, CardsMethod.setFlag, "set_flag"),
         // backend_decks_service (7)
         Method(ServiceID.decks, DecksMethod.newDeck, "new_deck"),
@@ -75,13 +76,16 @@ struct DispatchTableTests {
         Method(ServiceID.scheduler, SchedulerMethod.getQueuedCards, "get_queued_cards"),
         Method(ServiceID.scheduler, SchedulerMethod.answerCard, "answer_card"),
         Method(ServiceID.scheduler, SchedulerMethod.extendLimits, "extend_limits"),
+        Method(ServiceID.scheduler, SchedulerMethod.restoreBuriedAndSuspendedCards, "restore_buried_and_suspended_cards"),
         Method(ServiceID.scheduler, SchedulerMethod.buryOrSuspendCards, "bury_or_suspend_cards"),
         Method(ServiceID.scheduler, SchedulerMethod.emptyFilteredDeck, "empty_filtered_deck"),
         Method(ServiceID.scheduler, SchedulerMethod.rebuildFilteredDeck, "rebuild_filtered_deck"),
         Method(ServiceID.scheduler, SchedulerMethod.scheduleCardsAsNew, "schedule_cards_as_new"),
         Method(ServiceID.scheduler, SchedulerMethod.setDueDate, "set_due_date"),
+        Method(ServiceID.scheduler, SchedulerMethod.sortCards, "sort_cards"),
         Method(ServiceID.scheduler, SchedulerMethod.customStudy, "custom_study"),
         Method(ServiceID.scheduler, SchedulerMethod.customStudyDefaults, "custom_study_defaults"),
+        Method(ServiceID.scheduler, SchedulerMethod.repositionDefaults, "reposition_defaults"),
         Method(ServiceID.scheduler, SchedulerMethod.computeFsrsParams, "compute_fsrs_params"),
         Method(ServiceID.scheduler, SchedulerMethod.simulateFsrsReview, "simulate_fsrs_review"),
         Method(ServiceID.scheduler, SchedulerMethod.simulateFsrsWorkload, "simulate_fsrs_workload"),
@@ -95,6 +99,8 @@ struct DispatchTableTests {
         Method(ServiceID.notetypes, NotetypesMethod.getNotetype, "get_notetype"),
         Method(ServiceID.notetypes, NotetypesMethod.getNotetypeNames, "get_notetype_names"),
         Method(ServiceID.notetypes, NotetypesMethod.removeNotetype, "remove_notetype"),
+        Method(ServiceID.notetypes, NotetypesMethod.getChangeNotetypeInfo, "get_change_notetype_info"),
+        Method(ServiceID.notetypes, NotetypesMethod.changeNotetype, "change_notetype"),
         // backend_stats_service (43)
         Method(ServiceID.stats, StatsMethod.cardStats, "card_stats"),
         Method(ServiceID.stats, StatsMethod.graphs, "graphs"),

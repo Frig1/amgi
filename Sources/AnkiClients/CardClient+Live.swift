@@ -61,17 +61,35 @@ extension CardClient: DependencyKey {
             suspend: { cardId in
                 try await backend.invoke(.suspendCards(cardIds: [cardId]))
             },
+            unsuspend: { cardIds in
+                try await backend.invoke(.unsuspendCards(cardIds: cardIds))
+            },
             bury: { cardId in
                 try await backend.invoke(.buryCards(cardIds: [cardId]))
             },
             flag: { cardId, value in
                 try await backend.invoke(.setFlag(cardIds: [cardId], flag: value))
             },
+            setDeck: { cardIds, deckId in
+                try await backend.invoke(.setDeck(cardIds: cardIds, deckId: deckId))
+            },
             resetToNew: { cardId in
                 try await backend.invoke(.scheduleCardsAsNew(cardIds: [cardId], log: true))
             },
             setDueDate: { cardId, days in
                 try await backend.invoke(.setDueDate(cardIds: [cardId], days: days))
+            },
+            repositionDefaults: {
+                try await backend.invoke(.repositionDefaults)
+            },
+            reposition: { cardIds, start, step, randomize, shiftExisting in
+                try await backend.invoke(.repositionCards(
+                    cardIds: cardIds,
+                    start: start,
+                    step: step,
+                    randomize: randomize,
+                    shiftExisting: shiftExisting
+                ))
             },
             undoLast: {
                 try await backend.invoke(.undoLastAction)

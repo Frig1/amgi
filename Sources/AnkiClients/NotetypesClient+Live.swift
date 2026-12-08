@@ -32,6 +32,13 @@ extension NotetypesClient: DependencyKey {
             remove: { id in
                 try await backend.invoke(.removeNotetype(id: id))
                 logger.info("Notetype removed: id=\(id.rawValue)")
+            },
+            getChangeNotetypeInfo: { oldId, newId in
+                try await backend.invoke(.changeNotetypeInfo(oldNotetypeId: oldId, newNotetypeId: newId))
+            },
+            changeNotetype: { input in
+                try await backend.invoke(.changeNotetype(input))
+                logger.info("Changed notetype for \(input.noteIds.count) notes: \(input.oldNotetypeId.rawValue) -> \(input.newNotetypeId.rawValue)")
             }
         )
     }()

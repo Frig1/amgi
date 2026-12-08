@@ -94,6 +94,44 @@ extension Request where Response == Void {
         buryOrSuspend(cardIds: cardIds, mode: .suspend)
     }
 
+    /// Restores (unsuspends / unburies) the given cards back to their queues.
+    public static func unsuspendCards(cardIds: [CardID]) -> Self {
+        Self(
+            serviceId: ServiceID.scheduler,
+            methodId: SchedulerMethod.restoreBuriedAndSuspendedCards,
+            encode: {
+                var proto = Anki_Cards_CardIds()
+                proto.cids = cardIds.map(\.rawValue)
+                return try proto.serializedData()
+            },
+            decode: { _ in () }
+        )
+    }
+
+    /// Repositions new cards starting at `start` incrementing by `step`.
+    public static func repositionCards(
+        cardIds: [CardID],
+        start: UInt32,
+        step: UInt32,
+        randomize: Bool,
+        shiftExisting: Bool
+    ) -> Self {
+        Self(
+            serviceId: ServiceID.scheduler,
+            methodId: SchedulerMethod.sortCards,
+            encode: {
+                var proto = Anki_Scheduler_SortCardsRequest()
+                proto.cardIds = cardIds.map(\.rawValue)
+                proto.startingFrom = start
+                proto.stepSize = step
+                proto.randomize = randomize
+                proto.shiftExisting = shiftExisting
+                return try proto.serializedData()
+            },
+            decode: { _ in () }
+        )
+    }
+
     /// Buries the given cards — hidden until the next day rolls over.
     /// Uses the user-initiated mode, not the scheduler's sibling burying.
     public static func buryCards(cardIds: [CardID]) -> Self {
@@ -315,6 +353,21 @@ private func makeSimulationProto(_ input: FsrsSimulationRequest) -> Anki_Schedul
         proto.suspendAfterLapseCount = UInt32(clamping: max(1, suspend))
     }
     return proto
+}
+
+// MARK: - repositionDefaults
+
+extension Request where Response == RepositionDefaults {
+    public static var repositionDefaults: Self {
+        .empty(
+            serviceId: ServiceID.scheduler,
+            methodId: SchedulerMethod.repositionDefaults,
+            decode: { bytes in
+                let resp = try Anki_Scheduler_RepositionDefaultsResponse(serializedBytes: bytes)
+                return RepositionDefaults(random: resp.random, shift: resp.shift)
+            }
+        )
+    }
 }
 
 // MARK: - customStudy

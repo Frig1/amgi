@@ -71,4 +71,58 @@ extension Request where Response == Void {
             decode: { _ in () }
         )
     }
+
+    /// Changes notes from one notetype to another using field/template index maps.
+    public static func changeNotetype(_ input: ChangeNotetypeInput) -> Self {
+        Self(
+            serviceId: ServiceID.notetypes,
+            methodId: NotetypesMethod.changeNotetype,
+            encode: {
+                var req = Anki_Notetypes_ChangeNotetypeRequest()
+                req.noteIds = input.noteIds.map(\.rawValue)
+                req.newFields = input.newFields
+                req.newTemplates = input.newTemplates
+                req.oldNotetypeID = input.oldNotetypeId.rawValue
+                req.newNotetypeID = input.newNotetypeId.rawValue
+                req.currentSchema = input.currentSchema
+                req.oldNotetypeName = input.oldNotetypeName
+                req.isCloze = input.isCloze
+                return try req.serializedData()
+            },
+            decode: { _ in () }
+        )
+    }
+}
+
+// MARK: - getChangeNotetypeInfo
+
+extension Request where Response == ChangeNotetypeInfoData {
+    public static func changeNotetypeInfo(oldNotetypeId: NotetypeID, newNotetypeId: NotetypeID) -> Self {
+        Self(
+            serviceId: ServiceID.notetypes,
+            methodId: NotetypesMethod.getChangeNotetypeInfo,
+            encode: {
+                var req = Anki_Notetypes_GetChangeNotetypeInfoRequest()
+                req.oldNotetypeID = oldNotetypeId.rawValue
+                req.newNotetypeID = newNotetypeId.rawValue
+                return try req.serializedData()
+            },
+            decode: { bytes in
+                let resp = try Anki_Notetypes_ChangeNotetypeInfo(serializedBytes: bytes)
+                return ChangeNotetypeInfoData(
+                    oldFieldNames: resp.oldFieldNames,
+                    oldTemplateNames: resp.oldTemplateNames,
+                    newFieldNames: resp.newFieldNames,
+                    newTemplateNames: resp.newTemplateNames,
+                    oldNotetypeId: NotetypeID(resp.input.oldNotetypeID),
+                    newNotetypeId: NotetypeID(resp.input.newNotetypeID),
+                    currentSchema: resp.input.currentSchema,
+                    oldNotetypeName: resp.input.oldNotetypeName,
+                    isCloze: resp.input.isCloze,
+                    defaultNewFields: resp.input.newFields,
+                    defaultNewTemplates: resp.input.newTemplates
+                )
+            }
+        )
+    }
 }

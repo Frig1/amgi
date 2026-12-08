@@ -23,6 +23,12 @@ public struct NotetypesClient: Sendable {
 
     /// Removes a notetype (and all cards using it) from the collection.
     public var remove: @Sendable (_ id: NotetypeID) async throws -> Void
+
+    /// Fetches field/template mapping metadata for changing notes to a new notetype.
+    public var getChangeNotetypeInfo: @Sendable (_ oldId: NotetypeID, _ newId: NotetypeID) async throws -> ChangeNotetypeInfoData
+
+    /// Changes notes to another notetype using the supplied field/template mapping.
+    public var changeNotetype: @Sendable (_ input: ChangeNotetypeInput) async throws -> Void
 }
 
 extension NotetypesClient: TestDependencyKey {
