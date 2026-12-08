@@ -275,6 +275,18 @@ final class BrowseModel {
         await collectCardIDs(for: noteIDs)
     }
 
+    func sourceNotetypeIDs(for noteIDs: Set<NoteID>) async -> Set<NotetypeID> {
+        var result: Set<NotetypeID> = []
+        for nid in noteIDs {
+            if let existing = allNotes.first(where: { $0.id == nid }), existing.mid.rawValue != 0 {
+                result.insert(existing.mid)
+            } else if let fetched = try? await noteClient.fetch(nid) {
+                result.insert(fetched.mid)
+            }
+        }
+        return result
+    }
+
     func flagSelected(_ noteIDs: Set<NoteID>, value: UInt32) async {
         let cardIDs = await collectCardIDs(for: noteIDs)
         await runBatch("flag", over: cardIDs) { try await self.cardClient.flag($0, value) }

@@ -28,6 +28,7 @@ package struct BrowseView: View {
     @State private var destination: BrowseDestination?
     @State private var pendingTool: BrowseTool?
     @State private var bulkDueDateSpec = "0"
+    @State private var changeNotetypeSources: Set<NotetypeID> = []
     @FocusState private var searchFocused: Bool
 
     package init() {
@@ -196,6 +197,24 @@ package struct BrowseView: View {
                 }
             }
         }
+        .sheet(item: Binding(
+            get: {
+                if case .changeNotetype(let noteIDs) = destination { return NoteBatchBox(noteIDs: noteIDs) }
+                return nil
+            },
+            set: { if $0 == nil, case .changeNotetype = destination { destination = nil } }
+        )) { box in
+            ChangeNotetypeSheet(
+                noteIDs: box.noteIDs,
+                sourceNotetypeID: changeNotetypeSources.count == 1 ? changeNotetypeSources.first : nil,
+                hasMixedNotetypes: changeNotetypeSources.count != 1
+            ) {
+                Task {
+                    selectionState.exitSelectMode()
+                    await model.performSearch()
+                }
+            }
+        }
     }
 
     // MARK: - Toolbar
@@ -315,6 +334,9 @@ package struct BrowseView: View {
                 Section("Notes") {
                     Button { markSelected(true) } label: { Label("Mark", systemImage: "star.fill") }
                     Button { markSelected(false) } label: { Label("Unmark", systemImage: "star.slash") }
+                    Button { openChangeNotetype() } label: {
+                        Label("Change Note Type…", systemImage: "rectangle.2.swap")
+                    }
                     Button { destination = .findReplaceSelected } label: {
                         Label("Find & Replace…", systemImage: "text.magnifyingglass")
                     }
@@ -388,6 +410,14 @@ package struct BrowseView: View {
         }
     }
 
+    private func openChangeNotetype() {
+        let ids = selectionState.selectedNoteIDs
+        Task {
+            changeNotetypeSources = await model.sourceNotetypeIDs(for: ids)
+            destination = .changeNotetype(Array(ids))
+        }
+    }
+
     private func applyFlag(_ value: UInt32) {
         let ids = selectionState.selectedNoteIDs
         selectionState.exitSelectMode()
@@ -404,6 +434,11 @@ package struct BrowseView: View {
 private struct CardBatchBox: Identifiable {
     let id = UUID()
     let cardIDs: [CardID]
+}
+
+private struct NoteBatchBox: Identifiable {
+    let id = UUID()
+    let noteIDs: [NoteID]
 }
 
 // MARK: - BrowseContent

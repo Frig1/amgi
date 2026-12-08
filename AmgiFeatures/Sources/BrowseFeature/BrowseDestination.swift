@@ -28,6 +28,7 @@ enum BrowseDestination {
     case batchTag
     case moveDeck([CardID])
     case reposition([CardID])
+    case changeNotetype([NoteID])
     case setDueDateSelected
     case forgetSelected
     case findReplaceSelected
