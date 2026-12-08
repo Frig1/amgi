@@ -191,6 +191,9 @@ package struct BrowseView: View {
                 Task { await model.performSearch() }
             }
         }
+        .sheet(isPresented: $destination.filterDrawer) {
+            BrowseFilterSheet(model: model)
+        }
         .sheet(item: Binding(
             get: {
                 if case .batchTag(let noteIDs) = destination { return NoteBatchBox(noteIDs: Array(noteIDs)) }
@@ -267,6 +270,18 @@ package struct BrowseView: View {
             }
             selectionToolbar
         } else {
+            ToolbarItem(placement: .primaryAction) {
+                Button {
+                    destination = .filterDrawer
+                } label: {
+                    Label(
+                        "Filters",
+                        systemImage: model.hasActiveFilters
+                            ? "line.3.horizontal.decrease.circle.fill"
+                            : "line.3.horizontal.decrease.circle"
+                    )
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     Button("Add Note", systemImage: "square.and.pencil") {

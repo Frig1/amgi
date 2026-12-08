@@ -59,6 +59,9 @@ final class BrowseModel {
     var hasMorePages = true
     var allTags: [String] = []
     var activeTag: String?
+    var activeStateFilter: BrowseStateFilter?
+    var activeFlagFilter: UInt32?
+    var activeNotetypeFilter: String?
     var sortOrder: BrowseSortOrder = .dateDesc {
         didSet { resort() }
     }
@@ -275,6 +278,35 @@ final class BrowseModel {
 
     // MARK: - Query
 
+    var hasActiveFilters: Bool {
+        activeDeck != nil || activeTag != nil || activeStateFilter != nil
+            || activeFlagFilter != nil || activeNotetypeFilter != nil
+    }
+
+    var activeFilterCount: Int {
+        [
+            activeDeck != nil,
+            activeTag != nil,
+            activeStateFilter != nil,
+            activeFlagFilter != nil,
+            activeNotetypeFilter != nil,
+        ].filter { $0 }.count
+    }
+
+    func clearAllFilters() {
+        parentDeck = nil
+        activeDeck = nil
+        activeTag = nil
+        activeStateFilter = nil
+        activeFlagFilter = nil
+        activeNotetypeFilter = nil
+    }
+
+    func applySavedSearch(_ query: String) {
+        clearAllFilters()
+        searchText = query
+    }
+
     func buildQuery() -> String {
         var parts: [String] = []
         if let deck = activeDeck {
@@ -282,6 +314,16 @@ final class BrowseModel {
         }
         if let tag = activeTag {
             parts.append("tag:\"\(tag)\"")
+        }
+        if let state = activeStateFilter {
+            parts.append(state.rawValue)
+        }
+        if let flag = activeFlagFilter {
+            parts.append("flag:\(flag)")
+        }
+        if let notetype = activeNotetypeFilter {
+            let escaped = notetype.replacingOccurrences(of: "\"", with: "\\\"")
+            parts.append("note:\"\(escaped)\"")
         }
         let trimmed = searchText.trimmingCharacters(in: .whitespaces)
         if !trimmed.isEmpty {

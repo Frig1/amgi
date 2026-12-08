@@ -30,7 +30,7 @@ struct BrowseContent: View {
     @ViewBuilder
     private var statefulContent: some View {
         if model.isCurrentResultEmpty && !model.isLoading && model.searchText.isEmpty
-            && model.activeDeck == nil && model.activeTag == nil {
+            && !model.hasActiveFilters {
             ContentUnavailableView(
                 model.mode == .notes ? "Browse Notes" : "Browse Cards",
                 systemImage: "magnifyingglass",
@@ -281,8 +281,46 @@ struct BrowseContent: View {
             if !model.allTags.isEmpty {
                 tagChipRow
             }
+            if model.activeStateFilter != nil || model.activeFlagFilter != nil || model.activeNotetypeFilter != nil {
+                activeFilterChipsRow
+            }
         }
         .background(.bar)
+    }
+
+    private var activeFilterChipsRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: AmgiSpacing.sm) {
+                if let state = model.activeStateFilter {
+                    removableChip(label: state.label) { model.activeStateFilter = nil }
+                }
+                if let flag = model.activeFlagFilter {
+                    removableChip(label: CardFlag.name(flag)) { model.activeFlagFilter = nil }
+                }
+                if let notetype = model.activeNotetypeFilter {
+                    removableChip(label: notetype) { model.activeNotetypeFilter = nil }
+                }
+            }
+            .padding(.horizontal)
+            .padding(.bottom, AmgiSpacing.sm)
+        }
+    }
+
+    private func removableChip(label: String, onRemove: @escaping () -> Void) -> some View {
+        Button(action: onRemove) {
+            HStack(spacing: AmgiSpacing.xs) {
+                Text(label)
+                    .amgiFont(.caption)
+                Image(systemName: "xmark.circle.fill")
+                    .amgiFont(.micro)
+            }
+            .padding(.horizontal, AmgiSpacing.md)
+            .padding(.vertical, AmgiSpacing.xs)
+            .background(palette.accent)
+            .foregroundStyle(.white)
+            .clipShape(Capsule())
+        }
+        .buttonStyle(.pressScale)
     }
 
     private var tagChipRow: some View {

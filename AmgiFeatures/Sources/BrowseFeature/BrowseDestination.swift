@@ -25,6 +25,7 @@ enum BrowseTool: Hashable {
 enum BrowseDestination {
     case addNote
     case addImageOcclusion
+    case filterDrawer
     case batchTag(Set<NoteID>)
     case moveDeck([CardID])
     case reposition([CardID])
