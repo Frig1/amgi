@@ -45,6 +45,10 @@ public final class CardContextMenuModel {
         await run("Suspend failed") { try await cardClient.suspend(cardId); return true }
     }
 
+    func unsuspend(_ cardId: CardID) async -> Bool? {
+        await run("Unsuspend failed") { try await cardClient.unsuspend([cardId]); return false }
+    }
+
     public func bury(_ cardId: CardID) async -> Bool? {
         await run("Bury failed") { try await cardClient.bury(cardId); return true }
     }

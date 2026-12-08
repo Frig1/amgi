@@ -2,8 +2,6 @@
 //  BatchTagSheet.swift
 //  BrowseFeature
 //
-//  Created by Vladimir Gusev on 03.05.2026.
-//
 
 import SwiftUI
 import AnkiClients
@@ -19,34 +17,57 @@ struct BatchTagSheet: View {
     @Environment(\.palette) private var palette
 
     @State private var model = BatchTagModel()
+    @State private var mode: BatchTagMode = .add
     @State private var checkedTags: Set<String> = []
     @State private var newTagName: String = ""
+    @State private var replacementTag: String = ""
 
     var body: some View {
         NavigationStack {
             Form {
-                Section("New tag") {
-                    HStack {
-                        TextField("Add new tag", text: $newTagName)
+                Section {
+                    Picker("Action", selection: $mode) {
+                        ForEach(BatchTagMode.allCases) { item in
+                            Text(item.rawValue).tag(item)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                }
+
+                if mode == .add {
+                    Section("New tag") {
+                        HStack {
+                            TextField("Add new tag", text: $newTagName)
+                                .autocorrectionDisabled()
+                                .textInputAutocapitalization(.never)
+                            Button("Add") {
+                                let trimmed = newTagName
+                                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                                    .replacingOccurrences(of: " ", with: "_")
+                                guard !trimmed.isEmpty else { return }
+                                checkedTags.insert(trimmed)
+                                if !model.allTags.contains(trimmed) {
+                                    model.allTags.append(trimmed)
+                                    model.allTags.sort()
+                                }
+                                newTagName = ""
+                            }
+                            .disabled(newTagName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                        }
+                    }
+                } else if mode == .replace {
+                    Section("Replacement tag") {
+                        TextField("New tag name", text: $replacementTag)
                             .autocorrectionDisabled()
                             .textInputAutocapitalization(.never)
-                        Button("Add") {
-                            let trimmed = newTagName.trimmingCharacters(in: .whitespacesAndNewlines)
-                            guard !trimmed.isEmpty else { return }
-                            checkedTags.insert(trimmed)
-                            if !model.allTags.contains(trimmed) {
-                                model.allTags.append(trimmed)
-                                model.allTags.sort()
-                            }
-                            newTagName = ""
-                        }
-                        .disabled(newTagName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
                     }
                 }
 
-                Section("Existing tags") {
+                Section(mode == .add ? "Existing tags" : "Tags to \(mode.rawValue.lowercased())") {
                     if model.allTags.isEmpty {
-                        Text("No tags yet").foregroundStyle(palette.textSecondary)
+                        Text("No tags yet")
+                            .amgiFont(.caption)
+                            .foregroundStyle(palette.textSecondary)
                     } else {
                         ForEach(model.allTags, id: \.self) { tag in
                             Button {
@@ -59,7 +80,9 @@ struct BatchTagSheet: View {
                                 HStack {
                                     Image(systemName: checkedTags.contains(tag) ? "checkmark.square.fill" : "square")
                                         .foregroundStyle(checkedTags.contains(tag) ? palette.accent : palette.textSecondary)
-                                    Text(tag).foregroundStyle(palette.textPrimary)
+                                    Text(tag)
+                                        .amgiFont(.body)
+                                        .foregroundStyle(palette.textPrimary)
                                         .frame(maxWidth: .infinity, alignment: .leading)
                                 }
                             }
@@ -67,7 +90,7 @@ struct BatchTagSheet: View {
                     }
                 }
             }
-            .navigationTitle("Add tags to \(noteIDs.count) note\(noteIDs.count == 1 ? "" : "s")")
+            .navigationTitle("\(mode.rawValue) tags (\(noteIDs.count))")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
@@ -75,26 +98,47 @@ struct BatchTagSheet: View {
                 }
                 ToolbarItem(placement: .confirmationAction) {
                     Button("Apply") { apply() }
-                        .disabled(checkedTags.isEmpty || model.isApplying)
+                        .disabled(!canApply || model.isApplying)
                 }
+            }
+            .alert(
+                "Couldn't update tags",
+                isPresented: Binding(
+                    get: { model.errorMessage != nil },
+                    set: { if !$0 { model.errorMessage = nil } }
+                ),
+                presenting: model.errorMessage
+            ) { _ in
+                Button("OK") {}
+            } message: { msg in
+                Text(msg)
             }
             .task { await model.loadTags() }
         }
     }
 
-}
+    private var canApply: Bool {
+        guard !checkedTags.isEmpty else { return false }
+        if mode == .replace {
+            return !replacementTag.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        }
+        return true
+    }
 
-private extension BatchTagSheet {
-    func apply() {
+    private func apply() {
         Task {
-            await model.apply(noteIDs: noteIDs, tags: checkedTags)
-            onApplied()
-            dismiss()
+            if await model.apply(
+                mode: mode,
+                noteIDs: noteIDs,
+                tags: checkedTags,
+                replaceWith: replacementTag
+            ) {
+                onApplied()
+                dismiss()
+            }
         }
     }
 }
-
-// MARK: - Preview
 
 #if DEBUG
 #Preview {

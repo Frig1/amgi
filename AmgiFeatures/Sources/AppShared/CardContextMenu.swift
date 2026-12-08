@@ -89,6 +89,9 @@ public struct CardActionSections: View {
             Button { act { await model.suspend(cardId) } } label: {
                 Label("Suspend Card", systemImage: "pause.circle")
             }
+            Button { act { await model.unsuspend(cardId) } } label: {
+                Label("Unsuspend Card", systemImage: "play.circle")
+            }
             Button { act { await model.bury(cardId) } } label: {
                 Label("Bury Card Until Tomorrow", systemImage: "moon.zzz")
             }

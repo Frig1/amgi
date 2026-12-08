@@ -2,23 +2,27 @@
 //  BatchTagModel.swift
 //  BrowseFeature
 //
-//  Created by Vladimir Gusev on 26.06.2026.
-//
 
 import AnkiClients
 import AnkiKit
 import Dependencies
 import Foundation
 
-/// Tag listing + batch-apply I/O for the browse multi-select tag sheet. Owns
-/// the `tagClient` dependency, the known-tags list, and the apply-in-flight
-/// flag so the view carries no `@Dependency`; the per-tag checkbox selection
-/// and the new-tag draft stay on the view.
+enum BatchTagMode: String, CaseIterable, Identifiable {
+    case add = "Add"
+    case remove = "Remove"
+    case replace = "Replace"
+
+    var id: String { rawValue }
+}
+
+/// Tag listing + batch-apply I/O for the browse multi-select tag sheet.
 @Observable
 @MainActor
 final class BatchTagModel {
     var allTags: [String] = []
     var isApplying = false
+    var errorMessage: String?
 
     @ObservationIgnored @Dependency(\.tagClient) private var tagClient
 
@@ -28,13 +32,37 @@ final class BatchTagModel {
         }
     }
 
-    func apply(noteIDs: Set<NoteID>, tags: Set<String>) async {
+    func apply(
+        mode: BatchTagMode,
+        noteIDs: Set<NoteID>,
+        tags: Set<String>,
+        replaceWith replacementTag: String
+    ) async -> Bool {
         isApplying = true
+        defer { isApplying = false }
         let ids = Array(noteIDs)
-        let tagClient = tagClient
-        for tag in tags {
-            try? await tagClient.addTagToNotes(tag, ids)
+        let sortedTags = tags.sorted()
+        let spaceTags = sortedTags.joined(separator: " ")
+
+        do {
+            switch mode {
+            case .add:
+                try await tagClient.addTagToNotes(spaceTags, ids)
+            case .remove:
+                try await tagClient.removeTagFromNotes(spaceTags, ids)
+            case .replace:
+                try await tagClient.removeTagFromNotes(spaceTags, ids)
+                let cleaned = replacementTag
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                    .replacingOccurrences(of: " ", with: "_")
+                if !cleaned.isEmpty {
+                    try await tagClient.addTagToNotes(cleaned, ids)
+                }
+            }
+            return true
+        } catch {
+            errorMessage = error.localizedDescription
+            return false
         }
-        isApplying = false
     }
 }

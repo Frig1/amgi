@@ -27,6 +27,7 @@ package struct BrowseView: View {
     @State private var selectionState = BrowseSelectionState()
     @State private var destination: BrowseDestination?
     @State private var pendingTool: BrowseTool?
+    @State private var bulkDueDateSpec = "0"
     @FocusState private var searchFocused: Bool
 
     package init() {
@@ -95,6 +96,26 @@ package struct BrowseView: View {
             } message: {
                 Text("This action cannot be undone.")
             }
+            .confirmationDialog(
+                "Forget \(selectionState.count) note\(selectionState.count == 1 ? "" : "s")?",
+                isPresented: $destination.forgetSelected
+            ) {
+                Button("Forget Progress", role: .destructive) {
+                    forgetSelected()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("Selected cards will be reset to New.")
+            }
+            .alert("Set Due Date", isPresented: $destination.setDueDateSelected) {
+                TextField("Days (e.g. 0, 1, 3-7, 3!)", text: $bulkDueDateSpec)
+                Button("Set") {
+                    setDueDateSelected()
+                }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("0 = today, 1 = tomorrow, 3-7 = random in range. Append ! to also reset the interval.")
+            }
     }
 
     private var pendingSwipeDelete: NoteRecord? {
@@ -141,6 +162,34 @@ package struct BrowseView: View {
         }
         .sheet(isPresented: $destination.batchTag) {
             BatchTagSheet(noteIDs: selectionState.selectedNoteIDs) {
+                Task {
+                    selectionState.exitSelectMode()
+                    await model.performSearch()
+                }
+            }
+        }
+        .sheet(item: Binding(
+            get: {
+                if case .moveDeck(let cardIDs) = destination { return CardBatchBox(cardIDs: cardIDs) }
+                return nil
+            },
+            set: { if $0 == nil, case .moveDeck = destination { destination = nil } }
+        )) { box in
+            MoveDeckSheet(cardIDs: box.cardIDs) {
+                Task {
+                    selectionState.exitSelectMode()
+                    await model.performSearch()
+                }
+            }
+        }
+        .sheet(item: Binding(
+            get: {
+                if case .reposition(let cardIDs) = destination { return CardBatchBox(cardIDs: cardIDs) }
+                return nil
+            },
+            set: { if $0 == nil, case .reposition = destination { destination = nil } }
+        )) { box in
+            RepositionSheet(cardIDs: box.cardIDs) {
                 Task {
                     selectionState.exitSelectMode()
                     await model.performSearch()
@@ -214,9 +263,18 @@ package struct BrowseView: View {
     private var selectionToolbar: some ToolbarContent {
         ToolbarItem(placement: .bottomBar) {
             Button {
-                suspendSelected()
+                destination = .batchTag
             } label: {
-                Label("Suspend", systemImage: "pause.circle")
+                Label("Tags", systemImage: "tag")
+            }
+            .disabled(selectionState.isEmpty)
+        }
+        ToolbarItem(placement: .bottomBar) { Spacer() }
+        ToolbarItem(placement: .bottomBar) {
+            Button {
+                openMoveDeck()
+            } label: {
+                Label("Deck", systemImage: "folder")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -239,19 +297,30 @@ package struct BrowseView: View {
         }
         ToolbarItem(placement: .bottomBar) { Spacer() }
         ToolbarItem(placement: .bottomBar) {
-            Button {
-                destination = .batchTag
+            Menu {
+                Section("Card State") {
+                    Button { suspendSelected() } label: { Label("Suspend", systemImage: "pause.circle") }
+                    Button { unsuspendSelected() } label: { Label("Unsuspend", systemImage: "play.circle") }
+                    Button {
+                        bulkDueDateSpec = "0"
+                        destination = .setDueDateSelected
+                    } label: {
+                        Label("Set Due Date…", systemImage: "calendar.badge.clock")
+                    }
+                    Button { openReposition() } label: { Label("Reposition…", systemImage: "arrow.up.arrow.down") }
+                    Button(role: .destructive) { destination = .forgetSelected } label: {
+                        Label("Forget", systemImage: "arrow.counterclockwise")
+                    }
+                }
+                Section("Notes") {
+                    Button { markSelected(true) } label: { Label("Mark", systemImage: "star.fill") }
+                    Button { markSelected(false) } label: { Label("Unmark", systemImage: "star.slash") }
+                    Button { destination = .findReplaceSelected } label: {
+                        Label("Find & Replace…", systemImage: "text.magnifyingglass")
+                    }
+                }
             } label: {
-                Label("Tags", systemImage: "tag")
-            }
-            .disabled(selectionState.isEmpty)
-        }
-        ToolbarItem(placement: .bottomBar) { Spacer() }
-        ToolbarItem(placement: .bottomBar) {
-            Button {
-                destination = .findReplaceSelected
-            } label: {
-                Label("Find & Replace", systemImage: "text.magnifyingglass")
+                Label("More", systemImage: "ellipsis.circle")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -276,6 +345,49 @@ package struct BrowseView: View {
         Task { await model.suspendSelected(ids) }
     }
 
+    private func unsuspendSelected() {
+        let ids = selectionState.selectedNoteIDs
+        selectionState.exitSelectMode()
+        Task { await model.unsuspendSelected(ids) }
+    }
+
+    private func markSelected(_ marked: Bool) {
+        let ids = selectionState.selectedNoteIDs
+        selectionState.exitSelectMode()
+        Task { await model.markSelected(ids, marked: marked) }
+    }
+
+    private func setDueDateSelected() {
+        let ids = selectionState.selectedNoteIDs
+        let spec = bulkDueDateSpec
+        selectionState.exitSelectMode()
+        Task { await model.setDueDateSelected(ids, spec: spec) }
+    }
+
+    private func forgetSelected() {
+        let ids = selectionState.selectedNoteIDs
+        selectionState.exitSelectMode()
+        Task { await model.forgetSelected(ids) }
+    }
+
+    private func openMoveDeck() {
+        let ids = selectionState.selectedNoteIDs
+        Task {
+            let cardIDs = await model.cardIDs(for: ids)
+            guard !cardIDs.isEmpty else { return }
+            destination = .moveDeck(cardIDs)
+        }
+    }
+
+    private func openReposition() {
+        let ids = selectionState.selectedNoteIDs
+        Task {
+            let cardIDs = await model.cardIDs(for: ids)
+            guard !cardIDs.isEmpty else { return }
+            destination = .reposition(cardIDs)
+        }
+    }
+
     private func applyFlag(_ value: UInt32) {
         let ids = selectionState.selectedNoteIDs
         selectionState.exitSelectMode()
@@ -287,6 +399,11 @@ package struct BrowseView: View {
         selectionState.exitSelectMode()
         Task { await model.deleteSelected(ids) }
     }
+}
+
+private struct CardBatchBox: Identifiable {
+    let id = UUID()
+    let cardIDs: [CardID]
 }
 
 // MARK: - BrowseContent

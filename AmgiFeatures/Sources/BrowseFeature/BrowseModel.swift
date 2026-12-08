@@ -235,6 +235,46 @@ final class BrowseModel {
         await runBatch("suspend", over: cardIDs) { try await self.cardClient.suspend($0) }
     }
 
+    func unsuspendSelected(_ noteIDs: Set<NoteID>) async {
+        let cardIDs = await collectCardIDs(for: noteIDs)
+        guard !cardIDs.isEmpty else { return }
+        await runBatch("unsuspend", over: [cardIDs]) { try await self.cardClient.unsuspend($0) }
+    }
+
+    func markSelected(_ noteIDs: Set<NoteID>, marked: Bool) async {
+        let ids = Array(noteIDs)
+        guard !ids.isEmpty else { return }
+        do {
+            if marked {
+                try await tagClient.addTagToNotes("marked", ids)
+            } else {
+                try await tagClient.removeTagFromNotes("marked", ids)
+            }
+            store.apply(CollectionChanges(note: true, tag: true))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+        await performSearch()
+    }
+
+    func setDueDateSelected(_ noteIDs: Set<NoteID>, spec: String) async {
+        let trimmed = spec.trimmingCharacters(in: .whitespaces)
+        guard !trimmed.isEmpty else { return }
+        let cardIDs = await collectCardIDs(for: noteIDs)
+        await runBatch("reschedule", over: cardIDs) { try await self.cardClient.setDueDate($0, trimmed) }
+        store.apply(CollectionChanges(card: true, studyQueues: true))
+    }
+
+    func forgetSelected(_ noteIDs: Set<NoteID>) async {
+        let cardIDs = await collectCardIDs(for: noteIDs)
+        await runBatch("forget", over: cardIDs) { try await self.cardClient.resetToNew($0) }
+        store.apply(CollectionChanges(card: true, studyQueues: true))
+    }
+
+    func cardIDs(for noteIDs: Set<NoteID>) async -> [CardID] {
+        await collectCardIDs(for: noteIDs)
+    }
+
     func flagSelected(_ noteIDs: Set<NoteID>, value: UInt32) async {
         let cardIDs = await collectCardIDs(for: noteIDs)
         await runBatch("flag", over: cardIDs) { try await self.cardClient.flag($0, value) }
