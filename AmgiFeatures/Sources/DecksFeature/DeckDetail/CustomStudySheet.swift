@@ -309,7 +309,9 @@ struct CustomStudySheet: View {
     }
 
     private func parsePositiveInt(_ text: String) -> Int? {
-        guard let v = Int(text.trimmingCharacters(in: .whitespaces)), v > 0 else { return nil }
+        guard let v = Int(text.trimmingCharacters(in: .whitespaces)),
+              (1...9999).contains(v)
+        else { return nil }
         return v
     }
 
