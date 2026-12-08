@@ -106,4 +106,39 @@ import AnkiKit
             #expect(Set(restored.cards.map { $0.card.id }) == Set(siblings))
         }
     }
+
+    @Test func bulkCardActions_unsuspend_setDeck_andReposition() throws {
+        try withScratchCollection("bulk-card-actions") { backend, _ in
+            let names = try backend.invoke(.notetypeNames)
+            let basic = try #require(names.first { $0.name == "Basic" })
+            var template = try backend.invoke(.newNote(notetypeId: basic.id))
+            template.fields[0] = "front"
+            template.fields[1] = "back"
+            try backend.invoke(.addNote(template: template, deckId: DeckID(1)))
+
+            let noteId = try #require(try backend.invoke(.searchNoteIds(query: "front")).first)
+            let cardId = try #require(try backend.invoke(.cardIDsOfNote(id: noteId)).first)
+
+            try backend.invoke(.suspendCards(cardIds: [cardId]))
+            #expect(try backend.invoke(.getCard(id: cardId)).queue == -1)
+
+            try backend.invoke(.unsuspendCards(cardIds: [cardId]))
+            #expect(try backend.invoke(.getCard(id: cardId)).queue == 0)
+
+            let deckTemplate = try backend.invoke(.newDeck)
+            let targetDeck = try backend.invoke(.addDeck(template: deckTemplate, name: "Target"))
+            try backend.invoke(.setDeck(cardIds: [cardId], deckId: targetDeck.id))
+            #expect(try backend.invoke(.getCard(id: cardId)).did == targetDeck.id)
+
+            _ = try backend.invoke(.repositionDefaults)
+            try backend.invoke(.repositionCards(
+                cardIds: [cardId],
+                start: 10,
+                step: 2,
+                randomize: false,
+                shiftExisting: false
+            ))
+            #expect(try backend.invoke(.getCard(id: cardId)).due == 10)
+        }
+    }
 }
