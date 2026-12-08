@@ -158,8 +158,8 @@ public struct QuickTagSheet: View {
 
     private var trimmedNewTag: String {
         newTagName
-            .trimmingCharacters(in: .whitespacesAndNewlines)
-            .replacingOccurrences(of: " ", with: "_")
+            .split(whereSeparator: \.isWhitespace)
+            .joined(separator: "_")
     }
 
     private var activeSelectedList: [String] {

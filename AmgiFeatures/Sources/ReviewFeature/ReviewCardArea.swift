@@ -272,7 +272,8 @@ private struct ReviewCardGestureModifier: ViewModifier {
                             let action = dy < 0 ? gestures.swipeUp : gestures.swipeDown
                             if action != .none { onAction(action) }
                         }
-                    }
+                    },
+                including: gestures.hasAnySwipe ? .all : .subviews
             )
             .simultaneousGesture(
                 TapGesture(count: 2)

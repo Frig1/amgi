@@ -64,6 +64,12 @@ private struct SyncFlowModifier: ViewModifier {
     }
 
     private func autoSyncIfReady() {
+        switch coordinator.state {
+        case .syncing, .syncingMedia:
+            return
+        case .idle, .success, .error, .needsFullSync, .noServer:
+            break
+        }
         guard syncMode != .local,
               KeychainHelper.loadEndpoint() != nil,
               KeychainHelper.loadHostKey() != nil
