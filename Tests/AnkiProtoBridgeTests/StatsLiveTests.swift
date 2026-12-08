@@ -47,4 +47,24 @@ import AnkiKit
                 .cardCounts.includingInactive.newCards == 0)
         }
     }
+
+    @Test func cardStats_returnsOverviewForNewCard() throws {
+        try withScratchCollection("card-stats") { backend, _ in
+            let names = try backend.invoke(.notetypeNames)
+            let basic = try #require(names.first { $0.name == "Basic" })
+            var note = try backend.invoke(.newNote(notetypeId: basic.id))
+            note.fields[0] = "front"
+            note.fields[1] = "back"
+            try backend.invoke(.addNote(template: note, deckId: DeckID(1)))
+
+            let noteId = try #require(try backend.invoke(.searchNoteIds(query: "deck:Default")).first)
+            let cardId = try #require(try backend.invoke(.cardIDsOfNote(id: noteId)).first)
+
+            let info = try backend.invoke(.cardStats(cardId: cardId))
+            #expect(info.cardId == cardId)
+            #expect(info.noteId == noteId)
+            #expect(info.deckName == "Default")
+            #expect(info.reviewCount == 0)
+        }
+    }
 }
