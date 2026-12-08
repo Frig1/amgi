@@ -36,6 +36,8 @@ struct ReviewCardArea: View {
     let showNextReviewTime: Bool
     let lookupHighlight: LookupHighlight
     let shortcutsEnabled: Bool
+    var gestures: ReviewGestureConfig = .init()
+    var onGestureAction: (ReviewGestureAction) -> Void = { _ in }
     @Binding var lookupQuery: String?
 
     @Environment(\.palette) private var palette
@@ -88,6 +90,7 @@ struct ReviewCardArea: View {
             .padding(.horizontal)
 
             cardFlipRegion
+            .modifier(ReviewCardGestureModifier(gestures: gestures, onAction: onGestureAction))
             .onChange(of: session.stopAudioRequestID) { _, _ in
                 if isNativeMode { nativeAudioPlayer.stop() }
             }
@@ -245,6 +248,41 @@ struct ReviewCardArea: View {
             shortcutsEnabled: keyboardActive,
             onRate: { rating in session.answer(rating: rating) }
         )
+    }
+}
+
+private struct ReviewCardGestureModifier: ViewModifier {
+    let gestures: ReviewGestureConfig
+    let onAction: (ReviewGestureAction) -> Void
+
+    func body(content: Content) -> some View {
+        content
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 44, coordinateSpace: .local)
+                    .onEnded { value in
+                        guard gestures.hasAnySwipe else { return }
+                        let dx = value.translation.width
+                        let dy = value.translation.height
+                        let absX = abs(dx)
+                        let absY = abs(dy)
+                        if absX > 56 && absX > absY * 1.5 {
+                            let action = dx < 0 ? gestures.swipeLeft : gestures.swipeRight
+                            if action != .none { onAction(action) }
+                        } else if absY > 72 && absY > absX * 1.8 {
+                            let action = dy < 0 ? gestures.swipeUp : gestures.swipeDown
+                            if action != .none { onAction(action) }
+                        }
+                    }
+            )
+            .simultaneousGesture(
+                TapGesture(count: 2)
+                    .onEnded {
+                        if gestures.doubleTap != .none {
+                            onAction(gestures.doubleTap)
+                        }
+                    },
+                including: gestures.doubleTap != .none ? .all : .subviews
+            )
     }
 }
 

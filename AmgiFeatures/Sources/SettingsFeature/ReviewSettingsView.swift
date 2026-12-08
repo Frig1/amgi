@@ -31,11 +31,27 @@ struct ReviewSettingsView: View {
     @Shared(.appStorage(ReviewPreferences.Keys.playAudioInSilentMode))
     private var playAudioInSilentMode: Bool = false
 
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeLeft))
+    private var gestureSwipeLeft: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeRight))
+    private var gestureSwipeRight: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeUp))
+    private var gestureSwipeUp: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeDown))
+    private var gestureSwipeDown: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureDoubleTap))
+    private var gestureDoubleTap: String = ReviewGestureAction.none.rawValue
+
     var body: some View {
         SettingsPage {
             cardDisplaySection
             answerButtonsSection
             audioSection
+            gesturesSection
         }
         .navigationTitle("Review")
         .navigationBarTitleDisplayMode(.inline)
@@ -103,6 +119,37 @@ struct ReviewSettingsView: View {
                     tone: .learning,
                     isOn: Binding($playAudioInSilentMode)
                 )
+            }
+        }
+    }
+
+    private var gesturesSection: some View {
+        Group {
+            SettingsSectionHeader(title: "Gestures")
+            SettingsGroup {
+                gesturePickerRow(title: "Swipe Left", systemImage: "arrow.left", tone: .info, binding: Binding($gestureSwipeLeft))
+                SettingsSeparator()
+                gesturePickerRow(title: "Swipe Right", systemImage: "arrow.right", tone: .info, binding: Binding($gestureSwipeRight))
+                SettingsSeparator()
+                gesturePickerRow(title: "Swipe Up", systemImage: "arrow.up", tone: .accent, binding: Binding($gestureSwipeUp))
+                SettingsSeparator()
+                gesturePickerRow(title: "Swipe Down", systemImage: "arrow.down", tone: .accent, binding: Binding($gestureSwipeDown))
+                SettingsSeparator()
+                gesturePickerRow(title: "Double Tap", systemImage: "hand.tap", tone: .review, binding: Binding($gestureDoubleTap))
+            }
+            SettingsFootnote("Swipe or double-tap the card during study to run an action.")
+        }
+    }
+
+    private func gesturePickerRow(
+        title: String,
+        systemImage: String,
+        tone: SettingsTone,
+        binding: Binding<String>
+    ) -> some View {
+        SettingsPickerRow(title: title, systemImage: systemImage, tone: tone, selection: binding) {
+            ForEach(ReviewGestureAction.allCases) { action in
+                Text(action.label).tag(action.rawValue)
             }
         }
     }

@@ -51,6 +51,21 @@ package struct ReviewView: View {
     @Shared(.appStorage(ReviewPreferences.Keys.playAudioInSilentMode))
     private var playAudioInSilentMode: Bool = false
 
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeLeft))
+    private var gestureSwipeLeft: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeRight))
+    private var gestureSwipeRight: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeUp))
+    private var gestureSwipeUp: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureSwipeDown))
+    private var gestureSwipeDown: String = ReviewGestureAction.none.rawValue
+
+    @Shared(.appStorage(ReviewPreferences.Keys.gestureDoubleTap))
+    private var gestureDoubleTap: String = ReviewGestureAction.none.rawValue
+
     @State private var session: ReviewSession
     @State private var destination: ReviewDestination?
 
@@ -69,6 +84,13 @@ package struct ReviewView: View {
             cardContentAlignment: cardContentAlignment,
             tapLookup: tapLookup,
             showNextReviewTime: showNextReviewTime,
+            gestures: ReviewGestureConfig(
+                swipeLeft: ReviewGestureAction(rawValue: gestureSwipeLeft) ?? .none,
+                swipeRight: ReviewGestureAction(rawValue: gestureSwipeRight) ?? .none,
+                swipeUp: ReviewGestureAction(rawValue: gestureSwipeUp) ?? .none,
+                swipeDown: ReviewGestureAction(rawValue: gestureSwipeDown) ?? .none,
+                doubleTap: ReviewGestureAction(rawValue: gestureDoubleTap) ?? .none
+            ),
             destination: $destination,
             onDismiss: onDismiss
         )

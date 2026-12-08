@@ -22,6 +22,18 @@ import SwiftUINavigation
 
 // MARK: - Content
 
+struct ReviewGestureConfig: Equatable, Sendable {
+    var swipeLeft: ReviewGestureAction = .none
+    var swipeRight: ReviewGestureAction = .none
+    var swipeUp: ReviewGestureAction = .none
+    var swipeDown: ReviewGestureAction = .none
+    var doubleTap: ReviewGestureAction = .none
+
+    var hasAnySwipe: Bool {
+        swipeLeft != .none || swipeRight != .none || swipeUp != .none || swipeDown != .none
+    }
+}
+
 /// Pure render surface for a review session: the card/finished views,
 /// toolbar, and edit/lookup sheets. Takes the session read-only plus pref
 /// values and sheet bindings — no lifecycle, so a `#Preview` renders it
@@ -34,6 +46,7 @@ struct ReviewContent: View {
     let cardContentAlignment: String
     let tapLookup: Bool
     let showNextReviewTime: Bool
+    var gestures: ReviewGestureConfig = .init()
     @Binding var destination: ReviewDestination?
     let onDismiss: () -> Void
 
@@ -83,6 +96,8 @@ struct ReviewContent: View {
                         showNextReviewTime: showNextReviewTime,
                         lookupHighlight: lookupHighlight,
                         shortcutsEnabled: keyboardActive,
+                        gestures: gestures,
+                        onGestureAction: { performGestureAction($0) },
                         lookupQuery: $destination.lookupText
                     )
                 }
@@ -309,6 +324,63 @@ private extension ReviewSession {
     func respondToCardAction(_ shouldAdvance: Bool) {
         guard shouldAdvance else { return }
         requeueAfterCardRemoval()
+    }
+}
+
+private extension ReviewContent {
+    func performGestureAction(_ action: ReviewGestureAction) {
+        guard !session.isAdvancing, !session.isFinished else { return }
+        switch action {
+        case .none:
+            break
+        case .showAnswer:
+            if !session.showAnswer { session.revealAnswer() }
+        case .rateAgain:
+            rateOrReveal(.again)
+        case .rateHard:
+            rateOrReveal(.hard)
+        case .rateGood:
+            rateOrReveal(.good)
+        case .rateEasy:
+            rateOrReveal(.easy)
+        case .undo:
+            session.undo()
+        case .buryCard:
+            guard let cardId = session.currentCardId else { return }
+            Task {
+                if let advance = await cardActions.bury(cardId) {
+                    session.respondToCardAction(advance)
+                }
+            }
+        case .suspendCard:
+            guard let cardId = session.currentCardId else { return }
+            Task {
+                if let advance = await cardActions.suspend(cardId) {
+                    session.respondToCardAction(advance)
+                }
+            }
+        case .markNote:
+            guard let noteId = session.currentNote?.id else { return }
+            Task {
+                if let advance = await cardActions.toggleMarked(noteId) {
+                    session.respondToCardAction(advance)
+                }
+            }
+        case .replayAudio:
+            if session.isAudioPlaying {
+                session.bumpStopAudioRequest()
+            } else {
+                session.bumpReplayRequest()
+            }
+        }
+    }
+
+    func rateOrReveal(_ rating: Rating) {
+        if session.showAnswer {
+            session.answer(rating: rating)
+        } else {
+            session.revealAnswer()
+        }
     }
 }
 

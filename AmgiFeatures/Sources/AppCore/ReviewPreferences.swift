@@ -33,6 +33,43 @@ public enum ReviewPreferences {
         public static let cardContentAlignment = "review_pref_card_content_alignment"
         public static let glassAnswerButtons = "review_pref_glass_answer_buttons"
         public static let autoMatchCardBackground = "review_pref_auto_match_card_background"
+        public static let gestureSwipeLeft = "review_pref_gesture_swipe_left"
+        public static let gestureSwipeRight = "review_pref_gesture_swipe_right"
+        public static let gestureSwipeUp = "review_pref_gesture_swipe_up"
+        public static let gestureSwipeDown = "review_pref_gesture_swipe_down"
+        public static let gestureDoubleTap = "review_pref_gesture_double_tap"
+    }
+}
+
+public enum ReviewGestureAction: String, CaseIterable, Sendable, Identifiable {
+    case none
+    case showAnswer
+    case rateAgain
+    case rateHard
+    case rateGood
+    case rateEasy
+    case undo
+    case buryCard
+    case suspendCard
+    case markNote
+    case replayAudio
+
+    public var id: String { rawValue }
+
+    public var label: String {
+        switch self {
+        case .none: "None"
+        case .showAnswer: "Show Answer"
+        case .rateAgain: "Rate Again"
+        case .rateHard: "Rate Hard"
+        case .rateGood: "Rate Good"
+        case .rateEasy: "Rate Easy"
+        case .undo: "Undo"
+        case .buryCard: "Bury Card"
+        case .suspendCard: "Suspend Card"
+        case .markNote: "Mark / Unmark"
+        case .replayAudio: "Replay Audio"
+        }
     }
 }
 

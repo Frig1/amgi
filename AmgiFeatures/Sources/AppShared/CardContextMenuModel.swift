@@ -41,11 +41,11 @@ public final class CardContextMenuModel {
 
     // MARK: - Actions (return shouldAdvance on success, nil on failure)
 
-    func suspend(_ cardId: CardID) async -> Bool? {
+    public func suspend(_ cardId: CardID) async -> Bool? {
         await run("Suspend failed") { try await cardClient.suspend(cardId); return true }
     }
 
-    func bury(_ cardId: CardID) async -> Bool? {
+    public func bury(_ cardId: CardID) async -> Bool? {
         await run("Bury failed") { try await cardClient.bury(cardId); return true }
     }
 
@@ -66,7 +66,7 @@ public final class CardContextMenuModel {
         await run("Delete note failed") { try await noteClient.delete(noteId); return true }
     }
 
-    func toggleMarked(_ noteId: NoteID) async -> Bool? {
+    public func toggleMarked(_ noteId: NoteID) async -> Bool? {
         await run("Mark note failed") {
             if isMarkedNote {
                 try await tagClient.removeTagFromNotes(markedTag, [noteId])
