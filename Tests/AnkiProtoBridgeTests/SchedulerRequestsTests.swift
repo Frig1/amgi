@@ -438,6 +438,26 @@ private import SwiftProtobuf
         )
     }
 
+    // MARK: - formatInterval
+
+    @Test func formatInterval_preserves_decimal_precision() {
+        #expect(formatInterval(0) == "0s")
+        #expect(formatInterval(45) == "45s")
+        #expect(formatInterval(600) == "10m")
+        #expect(formatInterval(3600) == "1h")
+        #expect(formatInterval(5400) == "1.5h")
+        #expect(formatInterval(2 * 86400) == "2d")
+        #expect(formatInterval(7 * 86400) == "7d")
+        #expect(formatInterval(29 * 86400) == "29d")
+        #expect(formatInterval(30 * 86400) == "1mo")
+        #expect(formatInterval(45 * 86400) == "1.5mo")
+        #expect(formatInterval(60 * 86400) == "2mo")
+        #expect(formatInterval(359 * 86400) == "1y")
+        #expect(formatInterval(365 * 86400) == "1y")
+        #expect(formatInterval(548 * 86400) == "1.5y")
+        #expect(formatInterval(730 * 86400) == "2y")
+    }
+
     private func makeSimulationRequest(suspendAfterLapseCount: Int? = nil) -> FsrsSimulationRequest {
         FsrsSimulationRequest(
             weights: FsrsWeights([0.1, 0.2]),

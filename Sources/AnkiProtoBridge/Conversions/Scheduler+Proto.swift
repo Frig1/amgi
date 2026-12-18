@@ -84,12 +84,18 @@ package func formatInterval(_ secs: UInt32) -> String {
     if secs < 60 { return "\(secs)s" }
     let mins = secs / 60
     if mins < 60 { return "\(mins)m" }
-    let hours = mins / 60
-    if hours < 24 { return "\(hours)h" }
-    let days = hours / 24
-    if days < 30 { return "\(days)d" }
-    let months = days / 30
-    if months < 12 { return "\(months)mo" }
-    let years = Double(days) / 365.0
-    return String(format: "%.1fy", years)
+    let hours = ((Double(secs) / 3600.0) * 10).rounded() / 10
+    if hours < 24.0 { return "\(formatDecimal(hours))h" }
+    let days = Double(secs) / 86400.0
+    let roundedDays = Int(days.rounded())
+    if roundedDays < 30 { return "\(roundedDays)d" }
+    let months = ((days / 30.0) * 10).rounded() / 10
+    if months < 12.0 { return "\(formatDecimal(months))mo" }
+    let years = ((days / 365.0) * 10).rounded() / 10
+    return "\(formatDecimal(years))y"
+}
+
+private func formatDecimal(_ value: Double) -> String {
+    let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
+    return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
 }
