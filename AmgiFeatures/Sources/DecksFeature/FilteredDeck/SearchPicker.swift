@@ -8,23 +8,39 @@
 //
 
 import SwiftUI
+import Theme
 import AnkiKit
 import AnkiClients
 import Dependencies
 
 // MARK: - Model (pure, testable)
 
-/// One row of the tag or deck tree. `path` is the exact name Anki stores;
-/// `title` is what the row shows.
+/// One row of the tag, deck, or card-state picker. `path` is the exact name
+/// or search token Anki stores; `title` is what the row shows.
 struct SearchPickerNode: Identifiable, Hashable {
-    enum Kind: Hashable { case tag, deck }
+    enum Kind: Hashable { case tag, deck, state }
 
     let kind: Kind
     let path: String
     let title: String
+    let systemImage: String?
     var children: [SearchPickerNode]?
 
     var id: String { "\(kind)|\(path)" }
+
+    init(
+        kind: Kind,
+        path: String,
+        title: String,
+        systemImage: String? = nil,
+        children: [SearchPickerNode]? = nil
+    ) {
+        self.kind = kind
+        self.path = path
+        self.title = title
+        self.systemImage = systemImage
+        self.children = children
+    }
 
     // Identity is the path; children don't take part, so a node found by
     // search equals the same node reached through the tree.
@@ -33,12 +49,19 @@ struct SearchPickerNode: Identifiable, Hashable {
 
     /// `tag:x` matches x and every tag nested under it; `deck:"x"` matches
     /// x and its subdecks — so picking a parent selects its whole branch.
+    /// Card states (`is:due`, `tag:marked`, etc.) are already search terms.
     var searchTerm: String {
         switch kind {
         case .tag: SearchPicker.tagTerm(path)
         case .deck: DeckSearch.term(path)
+        case .state: path
         }
     }
+}
+
+struct ParsedSearch: Equatable {
+    var selection: [SearchPickerNode: SearchPickerMode]
+    var remainder: String
 }
 
 enum SearchPickerMode: Hashable {
@@ -122,27 +145,117 @@ enum SearchPicker {
         return "\"tag:\(escaped)\""
     }
 
-    /// Included items are OR-ed together; excluded items are each negated.
-    /// The result is AND-ed onto whatever the search already holds.
+    static let stateNodes: [SearchPickerNode] = [
+        SearchPickerNode(kind: .state, path: "is:due", title: "Due", systemImage: "clock"),
+        SearchPickerNode(kind: .state, path: "is:new", title: "New", systemImage: "sparkle"),
+        SearchPickerNode(kind: .state, path: "is:learn", title: "Learning", systemImage: "flame"),
+        SearchPickerNode(kind: .state, path: "is:review", title: "Review", systemImage: "checkmark.circle"),
+        SearchPickerNode(kind: .state, path: "is:suspended", title: "Suspended", systemImage: "pause.circle"),
+        SearchPickerNode(kind: .state, path: "is:buried", title: "Buried", systemImage: "moon.zzz"),
+        SearchPickerNode(kind: .state, path: "is:leech", title: "Leech", systemImage: "exclamationmark.bubble"),
+        SearchPickerNode(kind: .state, path: "tag:marked", title: "Marked", systemImage: "star.fill"),
+    ]
+
+    /// Included states are OR-ed together and AND-ed with included tags/decks
+    /// (which are also OR-ed together); excluded items are each negated.
     static func query(_ selection: [SearchPickerNode: SearchPickerMode]) -> String {
         let ordered = selection.sorted { $0.key.id < $1.key.id }
-        let includes = ordered.filter { $0.value == .include }.map(\.key.searchTerm)
+        let includedStates = ordered.filter { $0.value == .include && $0.key.kind == .state }.map(\.key.searchTerm)
+        let includedItems = ordered.filter { $0.value == .include && $0.key.kind != .state }.map(\.key.searchTerm)
         let excludes = ordered.filter { $0.value == .exclude }.map { "-\($0.key.searchTerm)" }
         var parts: [String] = []
-        switch includes.count {
+        switch includedStates.count {
         case 0: break
-        case 1: parts.append(includes[0])
-        default: parts.append("(" + includes.joined(separator: " OR ") + ")")
+        case 1: parts.append(includedStates[0])
+        default: parts.append("(" + includedStates.joined(separator: " OR ") + ")")
+        }
+        switch includedItems.count {
+        case 0: break
+        case 1: parts.append(includedItems[0])
+        default: parts.append("(" + includedItems.joined(separator: " OR ") + ")")
         }
         parts.append(contentsOf: excludes)
         return parts.joined(separator: " ")
     }
 
-    /// A deck name built from what was included, e.g. "Endocrinology + 2022".
+    /// Combines the picker's structured selection with any unparsed search text.
+    static func combine(selection: [SearchPickerNode: SearchPickerMode], remainder: String) -> String {
+        let picked = query(selection)
+        let extra = remainder.trimmingCharacters(in: .whitespacesAndNewlines)
+        return [picked, extra].filter { !$0.isEmpty }.joined(separator: " ")
+    }
+
+    /// Parses known tags, decks, and card states from an existing search query.
+    /// Unrecognized tokens (like `rated:7`, `prop:d>0.7`, `flag:1`, wildcards)
+    /// are preserved untouched in `remainder`.
+    static func parse(
+        _ query: String,
+        tags: [SearchPickerNode],
+        decks: [SearchPickerNode],
+        states: [SearchPickerNode] = stateNodes
+    ) -> ParsedSearch {
+        let tokens = tokenize(query)
+        let stateMap = Dictionary(states.map { ($0.path.lowercased(), $0) }, uniquingKeysWith: { first, _ in first })
+        let tagMap = flattenedMap(tags)
+        let deckMap = flattenedMap(decks)
+
+        var selection: [SearchPickerNode: SearchPickerMode] = [:]
+        var remaining: [String] = []
+
+        for token in tokens {
+            if token == "(" || token == ")" {
+                remaining.append(token)
+                continue
+            }
+            let upper = token.uppercased()
+            if upper == "OR" || upper == "AND" {
+                remaining.append(token)
+                continue
+            }
+
+            let isExcluded = token.hasPrefix("-")
+            let body = isExcluded ? String(token.dropFirst()) : token
+            let unquoted = unquoteAndUnescape(body)
+            let mode: SearchPickerMode = isExcluded ? .exclude : .include
+
+            if let node = stateMap[unquoted.lowercased()] {
+                selection[node] = mode
+            } else if let value = extractPrefixedValue("tag:", from: unquoted),
+                      let node = tagMap[value.lowercased()] {
+                selection[node] = mode
+            } else if let value = extractPrefixedValue("deck:", from: unquoted),
+                      let node = deckMap[value.lowercased()] {
+                selection[node] = mode
+            } else {
+                remaining.append(token)
+            }
+        }
+
+        let cleaned = cleanRemainingTokens(remaining)
+        return ParsedSearch(selection: selection, remainder: formatTokens(cleaned))
+    }
+
+    /// Counts how many descendants of `node` are currently selected.
+    static func selectedDescendantCount(
+        in node: SearchPickerNode,
+        selection: [SearchPickerNode: SearchPickerMode]
+    ) -> Int {
+        guard let children = node.children else { return 0 }
+        var total = 0
+        for child in children {
+            if selection[child] != nil { total += 1 }
+            total += selectedDescendantCount(in: child, selection: selection)
+        }
+        return total
+    }
+
+    /// A deck name built from what was included, preferring tag/deck names
+    /// over card-state labels, e.g. "Endocrinology + 2022".
     static func suggestedName(_ selection: [SearchPickerNode: SearchPickerMode]) -> String? {
-        let titles = selection
-            .filter { $0.value == .include }
-            .keys
+        let included = selection.filter { $0.value == .include }.keys
+        let nonStates = included.filter { $0.kind != .state }
+        let source = nonStates.isEmpty ? Array(included) : Array(nonStates)
+        let titles = source
             .sorted { $0.id < $1.id }
             .map { node in
                 // Drop a leading "NN " chapter/system number for the name.
@@ -151,6 +264,187 @@ enum SearchPicker {
         guard !titles.isEmpty else { return nil }
         let joined = titles.prefix(3).joined(separator: " + ")
         return titles.count > 3 ? joined + " + …" : joined
+    }
+
+    // MARK: - Parsing helpers
+
+    private static func flattenedMap(_ nodes: [SearchPickerNode]) -> [String: SearchPickerNode] {
+        var map: [String: SearchPickerNode] = [:]
+        func walk(_ list: [SearchPickerNode]) {
+            for node in list {
+                let key = node.path.lowercased()
+                if map[key] == nil { map[key] = node }
+                walk(node.children ?? [])
+            }
+        }
+        walk(nodes)
+        return map
+    }
+
+    private static func tokenize(_ query: String) -> [String] {
+        var tokens: [String] = []
+        var current = ""
+        var inQuotes = false
+        var escaping = false
+
+        func flush() {
+            guard !current.isEmpty else { return }
+            tokens.append(current)
+            current = ""
+        }
+
+        for ch in query {
+            if inQuotes {
+                current.append(ch)
+                if escaping {
+                    escaping = false
+                } else if ch == "\\" {
+                    escaping = true
+                } else if ch == "\"" {
+                    inQuotes = false
+                }
+            } else if ch.isWhitespace {
+                flush()
+            } else if ch == "(" || ch == ")" {
+                flush()
+                tokens.append(String(ch))
+            } else if ch == "\"" {
+                inQuotes = true
+                current.append(ch)
+            } else {
+                current.append(ch)
+            }
+        }
+        flush()
+        return tokens
+    }
+
+    private static func unquoteAndUnescape(_ text: String) -> String {
+        guard text.count >= 2, text.hasPrefix("\""), text.hasSuffix("\"") else {
+            return text
+        }
+        let inner = text.dropFirst().dropLast()
+        return unescape(inner)
+    }
+
+    private static func unescape(_ text: Substring) -> String {
+        var result = ""
+        var escaping = false
+        for ch in text {
+            if escaping {
+                result.append(ch)
+                escaping = false
+            } else if ch == "\\" {
+                escaping = true
+            } else {
+                result.append(ch)
+            }
+        }
+        if escaping { result.append("\\") }
+        return result
+    }
+
+    private static func extractPrefixedValue(_ prefix: String, from text: String) -> String? {
+        guard text.lowercased().hasPrefix(prefix) else { return nil }
+        let raw = String(text.dropFirst(prefix.count))
+        guard !raw.isEmpty else { return nil }
+        return unquoteAndUnescape(raw)
+    }
+
+    private static func isOperator(_ token: String) -> Bool {
+        let upper = token.uppercased()
+        return upper == "OR" || upper == "AND"
+    }
+
+    private static func cleanRemainingTokens(_ initial: [String]) -> [String] {
+        var tokens = initial
+        var changed = true
+        while changed {
+            changed = false
+            // 1. Strip dangling OR/AND operators.
+            var next: [String] = []
+            for i in tokens.indices {
+                let tok = tokens[i]
+                if isOperator(tok) {
+                    let prev = next.last
+                    let after = i + 1 < tokens.count ? tokens[i + 1] : nil
+                    if prev == nil || after == nil || prev == "(" || after == ")" || prev.map(isOperator) == true || after.map(isOperator) == true {
+                        changed = true
+                        continue
+                    }
+                }
+                next.append(tok)
+            }
+            tokens = next
+
+            // 2. Strip empty () groups.
+            var noEmpty: [String] = []
+            var i = 0
+            while i < tokens.count {
+                if tokens[i] == "(", i + 1 < tokens.count, tokens[i + 1] == ")" {
+                    i += 2
+                    changed = true
+                    continue
+                }
+                noEmpty.append(tokens[i])
+                i += 1
+            }
+            tokens = noEmpty
+
+            // 3. Unwrap single-token groups (foo).
+            var unwrapped: [String] = []
+            i = 0
+            while i < tokens.count {
+                if tokens[i] == "(",
+                   i + 2 < tokens.count,
+                   tokens[i + 1] != "(",
+                   tokens[i + 1] != ")",
+                   tokens[i + 2] == ")" {
+                    unwrapped.append(tokens[i + 1])
+                    i += 3
+                    changed = true
+                    continue
+                }
+                unwrapped.append(tokens[i])
+                i += 1
+            }
+            tokens = unwrapped
+        }
+
+        // 4. Drop any unmatched parentheses left over from partial/truncated queries.
+        var stack: [Int] = []
+        var removeIndices = Set<Int>()
+        for (idx, tok) in tokens.enumerated() {
+            if tok == "(" {
+                stack.append(idx)
+            } else if tok == ")" {
+                if stack.isEmpty {
+                    removeIndices.insert(idx)
+                } else {
+                    stack.removeLast()
+                }
+            }
+        }
+        removeIndices.formUnion(stack)
+        if !removeIndices.isEmpty {
+            tokens = tokens.enumerated().compactMap { removeIndices.contains($0.offset) ? nil : $0.element }
+        }
+        return tokens
+    }
+
+    private static func formatTokens(_ tokens: [String]) -> String {
+        var out = ""
+        for tok in tokens {
+            if out.isEmpty {
+                out = tok
+            } else if out.hasSuffix("(") || tok == ")" {
+                out.append(tok)
+            } else {
+                out.append(" ")
+                out.append(tok)
+            }
+        }
+        return out
     }
 
     /// Every node whose title or path contains `text`, flattened.
@@ -173,16 +467,20 @@ enum SearchPicker {
 // MARK: - Sheet
 
 struct SearchPickerSheet: View {
-    /// Receives the search clause and an optional suggested deck name.
-    let onDone: (_ clause: String, _ suggestedName: String?) -> Void
+    /// Existing search string to parse and preselect when opening.
+    let initialSearch: String
+    /// Receives the updated complete search query and an optional suggested deck name.
+    let onDone: (_ query: String, _ suggestedName: String?) -> Void
 
     @Dependency(\.tagClient) private var tagClient
     @Dependency(\.deckClient) private var deckClient
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
 
     private enum Source: String, CaseIterable, Identifiable {
         case tags = "Tags"
         case decks = "Decks"
+        case states = "State"
         var id: String { rawValue }
     }
 
@@ -190,9 +488,19 @@ struct SearchPickerSheet: View {
     @State private var tagNodes: [SearchPickerNode] = []
     @State private var deckNodes: [SearchPickerNode] = []
     @State private var selection: [SearchPickerNode: SearchPickerMode] = [:]
+    @State private var remainder = ""
+    @State private var hadInitialSelection = false
     @State private var filter = ""
     @State private var loading = true
     @State private var loadError: String?
+
+    init(
+        initialSearch: String = "",
+        onDone: @escaping (_ query: String, _ suggestedName: String?) -> Void
+    ) {
+        self.initialSearch = initialSearch
+        self.onDone = onDone
+    }
 
     var body: some View {
         NavigationStack {
@@ -206,11 +514,11 @@ struct SearchPickerSheet: View {
 
                 list
 
-                if !selection.isEmpty {
+                if !selection.isEmpty || hadInitialSelection {
                     preview
                 }
             }
-            .searchable(text: $filter, prompt: "Find a chapter, system or tag")
+            .searchable(text: $filter, prompt: "Find a tag, deck or state")
             .navigationTitle("Choose Cards")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
@@ -220,11 +528,12 @@ struct SearchPickerSheet: View {
                     Button("Cancel") { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Add") {
-                        onDone(SearchPicker.query(selection), SearchPicker.suggestedName(selection))
+                    Button(hadInitialSelection ? "Done" : "Add") {
+                        let combined = SearchPicker.combine(selection: selection, remainder: remainder)
+                        onDone(combined, SearchPicker.suggestedName(selection))
                         dismiss()
                     }
-                    .disabled(selection.isEmpty)
+                    .disabled(!hadInitialSelection && selection.isEmpty)
                 }
             }
             .task { await load() }
@@ -232,7 +541,11 @@ struct SearchPickerSheet: View {
     }
 
     private var currentNodes: [SearchPickerNode] {
-        source == .tags ? tagNodes : deckNodes
+        switch source {
+        case .tags: tagNodes
+        case .decks: deckNodes
+        case .states: SearchPicker.stateNodes
+        }
     }
 
     @ViewBuilder
@@ -245,7 +558,7 @@ struct SearchPickerSheet: View {
             ContentUnavailableView("Couldn't load", systemImage: "exclamationmark.triangle", description: Text(loadError))
         } else if currentNodes.isEmpty {
             ContentUnavailableView(
-                source == .tags ? "No tags" : "No decks",
+                source == .tags ? "No tags" : source == .decks ? "No decks" : "No states",
                 systemImage: "tag",
                 description: Text("Nothing to choose from yet.")
             )
@@ -253,16 +566,26 @@ struct SearchPickerSheet: View {
             List {
                 Section {
                     if filter.trimmingCharacters(in: .whitespaces).isEmpty {
-                        OutlineGroup(currentNodes, children: \.children) { node in
-                            row(node, showPath: false)
+                        if source == .states {
+                            ForEach(currentNodes) { node in
+                                row(node, showPath: false)
+                            }
+                        } else {
+                            OutlineGroup(currentNodes, children: \.children) { node in
+                                row(node, showPath: false)
+                            }
                         }
                     } else {
                         ForEach(SearchPicker.matches(filter, in: currentNodes)) { node in
-                            row(node, showPath: true)
+                            row(node, showPath: source != .states)
                         }
                     }
                 } footer: {
-                    Text("Tap once to include (✓), again to exclude (⊖), again to clear. Picking a parent includes everything under it.")
+                    Text(
+                        source == .states
+                            ? "Tap once to require (✓), again to exclude (⊖), again to clear."
+                            : "Tap once to include (✓), again to exclude (⊖), again to clear. Picking a parent includes everything under it."
+                    )
                 }
             }
             .listStyle(.insetGrouped)
@@ -271,6 +594,7 @@ struct SearchPickerSheet: View {
 
     private func row(_ node: SearchPickerNode, showPath: Bool) -> some View {
         let mode = selection[node]
+        let nestedCount = node.children != nil ? SearchPicker.selectedDescendantCount(in: node, selection: selection) : 0
         return Button {
             if let mode {
                 selection[node] = mode.next
@@ -279,43 +603,68 @@ struct SearchPickerSheet: View {
             }
         } label: {
             HStack(spacing: 12) {
+                if let systemImage = node.systemImage {
+                    Image(systemName: systemImage)
+                        .foregroundStyle(palette.textSecondary)
+                        .frame(width: 22)
+                }
                 VStack(alignment: .leading, spacing: 2) {
                     Text(node.title)
-                        .foregroundStyle(.primary)
+                        .foregroundStyle(palette.textPrimary)
                     if showPath {
                         Text(node.path.replacingOccurrences(of: "::", with: " › ").replacingOccurrences(of: "_", with: " "))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+                            .amgiFont(.caption)
+                            .foregroundStyle(palette.textSecondary)
                             .lineLimit(2)
                     }
                 }
                 Spacer(minLength: 8)
+                if mode == nil, nestedCount > 0 {
+                    Text("\(nestedCount)")
+                        .amgiFont(.caption)
+                        .foregroundStyle(palette.accent)
+                }
                 switch mode {
                 case .include:
-                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(palette.positive)
                 case .exclude:
-                    Image(systemName: "minus.circle.fill").foregroundStyle(.red)
+                    Image(systemName: "minus.circle.fill").foregroundStyle(palette.danger)
                 case nil:
-                    Image(systemName: "circle").foregroundStyle(.tertiary)
+                    Image(systemName: "circle").foregroundStyle(palette.textTertiary)
                 }
             }
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .accessibilityLabel(Text(node.title))
-        .accessibilityValue(Text(mode == .include ? "Included" : mode == .exclude ? "Excluded" : "Not selected"))
+        .accessibilityValue(
+            Text(
+                mode == .include
+                    ? "Included"
+                    : mode == .exclude
+                        ? "Excluded"
+                        : nestedCount > 0
+                            ? "\(nestedCount) selected inside"
+                            : "Not selected"
+            )
+        )
     }
 
     private var preview: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        let combined = SearchPicker.combine(selection: selection, remainder: remainder)
+        return VStack(alignment: .leading, spacing: 4) {
             HStack {
-                Text("Adds to search").font(.caption).foregroundStyle(.secondary)
+                Text(hadInitialSelection ? "Search" : "Adds to search")
+                    .amgiFont(.caption)
+                    .foregroundStyle(palette.textSecondary)
                 Spacer()
                 Button("Clear") { selection.removeAll() }
-                    .font(.caption)
+                    .amgiFont(.caption)
             }
-            Text(SearchPicker.query(selection))
-                .font(.caption.monospaced())
+            Text(combined.isEmpty ? "Empty search" : combined)
+                .amgiFont(.caption)
+                .monospaced()
+                .foregroundStyle(combined.isEmpty ? palette.textTertiary : palette.textPrimary)
                 .lineLimit(3)
                 .textSelection(.enabled)
         }
@@ -328,8 +677,23 @@ struct SearchPickerSheet: View {
         do {
             async let tags = tagClient.getAllTags()
             async let decks = deckClient.fetchTree()
-            tagNodes = SearchPicker.tagTree(try await tags)
-            deckNodes = SearchPicker.deckTree(try await decks)
+            let loadedTags = SearchPicker.tagTree(try await tags)
+            let loadedDecks = SearchPicker.deckTree(try await decks)
+            tagNodes = loadedTags
+            deckNodes = loadedDecks
+
+            let parsed = SearchPicker.parse(initialSearch, tags: loadedTags, decks: loadedDecks)
+            selection = parsed.selection
+            remainder = parsed.remainder
+            hadInitialSelection = !parsed.selection.isEmpty
+
+            if !parsed.selection.keys.contains(where: { $0.kind == .tag }) {
+                if parsed.selection.keys.contains(where: { $0.kind == .deck }) {
+                    source = .decks
+                } else if parsed.selection.keys.contains(where: { $0.kind == .state }) {
+                    source = .states
+                }
+            }
         } catch {
             loadError = error.localizedDescription
         }

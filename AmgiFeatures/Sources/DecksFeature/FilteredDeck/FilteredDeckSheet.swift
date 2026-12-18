@@ -100,22 +100,24 @@ struct FilteredDeckSheet: View {
             }
             .task { await load() }
             .sheet(item: $pickerTarget) { target in
-                SearchPickerSheet { clause, suggestion in
-                    apply(clause, suggestion: suggestion, to: target)
+                let current: String = switch target {
+                case .primary: primary.search == seededSearch ? "" : primary.search
+                case .secondary: secondary.search
+                }
+                SearchPickerSheet(initialSearch: current) { query, suggestion in
+                    apply(query, suggestion: suggestion, to: target)
                 }
             }
         }
     }
 
-    private func apply(_ clause: String, suggestion: String?, to target: PickerTarget) {
-        guard !clause.isEmpty else { return }
+    private func apply(_ query: String, suggestion: String?, to target: PickerTarget) {
         switch target {
         case .primary:
-            let base = primary.search == seededSearch ? "" : primary.search
-            primary.search = Self.appending(clause, to: base)
+            primary.search = query
             seededSearch = nil
         case .secondary:
-            secondary.search = Self.appending(clause, to: secondary.search)
+            secondary.search = query
         }
         if isNew, !nameEdited, target == .primary, let suggestion {
             settings?.name = suggestion
@@ -211,9 +213,9 @@ struct FilteredDeckSheet: View {
             Button {
                 pickerTarget = target
             } label: {
-                Label("Choose tags or decks…", systemImage: "list.bullet.indent")
+                Label("Choose tags, decks or state…", systemImage: "list.bullet.indent")
             }
-            TextField("Search — or use Choose tags or decks", text: term.search, axis: .vertical)
+            TextField("Search — or use Choose tags, decks or state", text: term.search, axis: .vertical)
                 .lineLimit(1...4)
                 .font(.body.monospaced())
                 .autocorrectionDisabled()
