@@ -22,47 +22,34 @@ public struct AddedChart: View {
 
     @Environment(\.palette) private var palette
 
-    private var filteredData: [(day: Int, count: Int)] {
-        let maxDay = period.days
-        return added.added
-            .compactMap { (dayOffset, count) -> (day: Int, count: Int)? in
-                let day = Int(dayOffset)
-                guard day <= 0, abs(day) <= maxDay else { return nil }
-                return (day: day, count: Int(count))
-            }
-            .sorted(by: { $0.day < $1.day })
-    }
-
-    private var totalAdded: Int { filteredData.reduce(0) { $0 + $1.count } }
-    private var avgPerDay: Double {
-        guard !filteredData.isEmpty else { return 0 }
-        let days = Set(filteredData.map(\.day)).count
-        return Double(totalAdded) / Double(max(days, 1))
-    }
-
     public var body: some View {
+        let days = period.pastDays(in: added.added.keys)
+        let filteredData = days.dayCounts(in: added.added)
+        let totalAdded = filteredData.reduce(0) { $0 + $1.count }
+        let avgPerDay = Double(totalAdded) / Double(max(filteredData.count, 1))
         AmgiCard(
             background: .surface,
             cornerRadius: AmgiRadius.inset,
             contentInsets: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
         ) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Cards Added").amgiFont(.bodyEmphasis)
+                Text("Cards Added", bundle: .module).amgiFont(.bodyEmphasis)
 
                 if filteredData.isEmpty {
-                    Text("No cards added").foregroundStyle(palette.textSecondary).frame(height: 180)
+                    Text("No cards added", bundle: .module).foregroundStyle(palette.textSecondary).frame(height: 180)
                 } else {
                     Chart(filteredData, id: \.day) { item in
                         BarMark(
-                            x: .value("Day", item.day),
-                            y: .value("Cards", item.count)
+                            x: .value(L("Day"), item.day),
+                            y: .value(L("Cards"), item.count)
                         )
                         .foregroundStyle(palette.accent.gradient)
                         .accessibilityLabel(ChartSpeech.day(item.day))
-                        .accessibilityValue(ChartSpeech.count(item.count, "card"))
+                        .accessibilityValue(ChartSpeech.count(item.count, .card))
                     }
+                    .chartXScale(domain: days.dayChartDomain)
                     .chartXAxis {
-                        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                        AxisMarks(values: days.dayChartTicks) { _ in
                             AxisGridLine()
                             AxisValueLabel()
                         }
@@ -71,8 +58,8 @@ public struct AddedChart: View {
                 }
 
                 HStack(spacing: 16) {
-                    footerItem("Total", value: "\(totalAdded)")
-                    footerItem("Avg/day", value: String(format: "%.1f", avgPerDay))
+                    footerItem(L("Total"), value: "\(totalAdded)")
+                    footerItem(L("Avg/day"), value: String(format: "%.1f", avgPerDay))
                 }
             }
         }

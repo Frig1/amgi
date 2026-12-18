@@ -13,23 +13,14 @@ import Sharing
 import SwiftUI
 import WebKit
 
-
-/// Renders a chapter's HTML content in a WKWebView and tracks vertical
-/// scroll progress as a 0..1 fraction of the document. The current
-/// progress is captured into a binding on every scroll-end and persisted
-/// when the view dismisses.
-///
-/// First-pass scope: read-only. No tap-to-lookup, no font/theme controls,
-/// no pagination. Those layer on later via the ReaderPreferences keys
-/// already declared in the Settings module.
 struct ChapterReaderView: View {
     let book: ReaderBook
     let chapter: ReaderChapter
     let progress: ReaderProgressCoordinator
 
     @State private var scrollProgress: Double = 0
-    @State private var didRestoreInitialProgress = false
     @State private var initialRestoreProgress: Double?
+    @State private var awaitingRestore = true
     @State private var lookupQuery: String?
 
     @Shared(.appStorage(ReaderPreferences.Keys.fontSize))
@@ -80,14 +71,6 @@ struct ChapterReaderView: View {
 
     /// The wrapped chapter HTML, rebuilt only when the chapter or a
     /// typography preference changes.
-    ///
-    /// `scrollViewDidScroll` writes `scrollProgress`, and a `@State` write
-    /// invalidates unconditionally — so `body` re-runs at scroll-event rate.
-    /// Building this in `body` meant interpolating the whole chapter into a
-    /// template string (and running `prefersLatinWordLayout`'s two
-    /// whole-document regexes) on every scrolled frame, then having
-    /// `updateUIView` compare the result against the last one with a
-    /// full-string `!=`.
     @State private var renderedHTML: String = ""
 
     @Environment(\.palette) private var palette
@@ -119,8 +102,9 @@ struct ChapterReaderView: View {
         ZStack(alignment: .top) {
             ChapterWebView(
                 html: renderedHTML,
-                initialProgress: didRestoreInitialProgress ? nil : initialRestoreProgress,
+                initialProgress: awaitingRestore ? initialRestoreProgress : scrollProgress,
                 progress: $scrollProgress,
+                verticalLayout: verticalLayout,
                 onTapLookup: tapLookup
                     ? { phrase in
                         lastTapPhrase = phrase
@@ -146,7 +130,7 @@ struct ChapterReaderView: View {
                     .padding(.horizontal, 12)
                     .padding(.bottom, 24)
                     .allowsHitTesting(false)
-                    .accessibilityLabel("Reading progress")
+                    .accessibilityLabel(L("Reading progress"))
             }
             if debugInfoEnabled {
                 debugOverlay
@@ -166,7 +150,7 @@ struct ChapterReaderView: View {
                 } label: {
                     Image(systemName: "plus.circle")
                 }
-                .accessibilityLabel("Make note from selection")
+                .accessibilityLabel(L("Make note from selection"))
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Button {
@@ -174,7 +158,7 @@ struct ChapterReaderView: View {
                 } label: {
                     Image(systemName: "character.book.closed")
                 }
-                .accessibilityLabel("Look up word")
+                .accessibilityLabel(L("Look up word"))
             }
         }
         .sheet(item: Binding(
@@ -196,26 +180,30 @@ struct ChapterReaderView: View {
                 pendingNoteText = nil
             }
         }
-        .onAppear {
-            didRestoreInitialProgress = false
-        }
         .task(id: renderInputs) {
             let inputs = renderInputs
             let content = chapter.content
-            renderedHTML = await Task.detached {
+            let html = await Task.detached {
                 ChapterReaderView.wrappedHTML(content, inputs: inputs)
             }.value
+            guard !Task.isCancelled else { return }
+            renderedHTML = html
         }
         .task(id: chapter.id) {
-            guard let saved = await progress.resolved(bookID: book.id),
-                  saved.chapterID == chapter.id else { return }
+            guard awaitingRestore else { return }
+            let saved = await progress.resolved(bookID: book.id)
+            guard !Task.isCancelled, awaitingRestore else { return }
+            guard let saved, saved.chapterID == chapter.id, saved.progress > 0 else {
+                awaitingRestore = false
+                return
+            }
             initialRestoreProgress = saved.progress
         }
+        .onChange(of: scrollProgress) { _, value in
+            if value > 0 { awaitingRestore = false }
+        }
         .onDisappear {
-            // Persist whatever the user reached. Save unconditionally —
-            // even 0% writes are cheap and keep the chapterID stable so
-            // the bookshelf "Resume" hint stays accurate. The coordinator
-            // also fires-and-forgets a sync write to the Anki collection.
+            guard !awaitingRestore else { return }
             progress.save(bookID: book.id, chapterID: chapter.id, progress: scrollProgress)
         }
     }
@@ -230,9 +218,9 @@ struct ChapterReaderView: View {
         let layout = verticalLayout ? "vertical" : (latin ? "latin" : "cjk")
         let phrase = (lastTapPhrase ?? "—").prefix(40)
         return VStack(alignment: .leading, spacing: 2) {
-            Text("\(Int(scrollProgress * 100))% · font: \(font.title)")
-            Text("layout: \(layout) · lang: \(book.language ?? "?")")
-            Text("last tap: \(phrase)")
+            Text("\(Int(scrollProgress * 100))% · font: \(font.title)", bundle: .module)
+            Text("layout: \(layout) · lang: \(book.language ?? "?")", bundle: .module)
+            Text("last tap: \(phrase)", bundle: .module)
         }
         .font(.system(size: 10, design: .monospaced))
         .padding(6)
@@ -286,15 +274,6 @@ extension ChapterReaderView {
     /// default style and a known body width. Without a viewport meta
     /// tag, WKWebView can pick wildly different scales depending on the
     /// content and progress math gets noisy.
-    ///
-    /// CSS pulls in user prefs: font size, line height, padding, justify,
-    /// theme. Theme `system` defers to the OS via prefers-color-scheme;
-    /// fixed modes hardcode foreground/background. Sepia matches Anki
-    /// desktop's reader-tone (#f4ecd8 / #5b4636).
-    /// Pure and `static` so the caller can run it off the main actor. The
-    /// body is a whole-chapter string interpolation plus two full-document
-    /// regex passes; it used to run on the main thread on chapter open and
-    /// on every typography-preference change.
     nonisolated static func wrappedHTML(_ content: String, inputs: ChapterRenderInputs) -> String {
         let mode = ReaderThemeMode(rawValue: inputs.themeModeRaw) ?? .system
         let theme = themeCSS(for: mode, customTextColorHex: inputs.customTextColorHex, customBackgroundColorHex: inputs.customBackgroundColorHex)
@@ -365,11 +344,6 @@ extension ChapterReaderView {
         """
     }
 
-    /// CSS palette per theme mode. `system` defers to the OS via the
-    /// `-apple-system-*` semantic colors; `eyeCare` is a low-contrast
-    /// dark-on-cream palette tuned for long sessions; `sepia` matches
-    /// Anki desktop; `custom` stays system until the user wires up the
-    /// custom-color preference UI in a follow-up chunk.
     nonisolated static func themeCSS(
         for mode: ReaderThemeMode,
         customTextColorHex: String,
@@ -400,8 +374,6 @@ extension Notification.Name {
 /// can be keyed on it. Deliberately excludes `scrollProgress` and the chapter
 /// body itself — the chapter is identified by `chapterID`, and progress
 /// doesn't affect the rendered HTML.
-/// Internal rather than private: `ChapterWebView` moved to its own file and
-/// `wrappedHTML` takes this as a parameter, and `private` is file-scoped.
 struct ChapterRenderInputs: Equatable, Sendable {
     let chapterID: Int64
     let fontSize: Double

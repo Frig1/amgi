@@ -14,6 +14,7 @@ import AnkiClients
 import AnkiKit
 import Dependencies
 import Foundation
+import Theme
 
 /// Data loading for the study landing screen. Owns the deck + reader-book
 /// clients, the progress coordinator, the mapped `StudyLandingContent.State`,
@@ -56,14 +57,8 @@ final class StudyLandingModel {
                 )
             }
 
-            // 2. Total counts for the summary ring (top-level decks; a parent's
-            //    counts already include its subdecks)
-            let totals = tree.dueTotals
-            let totalDue = totals.total
-            let totalNew = totals.newCount
-            let totalLearn = totals.learnCount
-            let totalReview = totals.reviewCount
-            let deckCount = tree.filter { $0.counts.total > 0 }.count
+            let counts = allDecks.topLevelCounts
+            let deckCount = dueDecks.count
 
             // 3. Build subtitle label from current weekday + deck count
             let weekday = Date().formatted(.dateTime.weekday(.wide))
@@ -71,15 +66,15 @@ final class StudyLandingModel {
             if deckCount == 0 {
                 subtitleLabel = weekday
             } else {
-                subtitleLabel = "\(weekday) · \(deckCount) deck\(deckCount == 1 ? "" : "s") due"
+                subtitleLabel = L("\(weekday) · \(deckCount) decks due")
             }
 
             let summary = StudySummaryData(
-                totalDue: totalDue,
-                newCount: totalNew,
-                learnCount: totalLearn,
-                reviewCount: totalReview,
-                todayLabel: "Today",
+                totalDue: counts.total,
+                newCount: counts.newCount,
+                learnCount: counts.learnCount,
+                reviewCount: counts.reviewCount,
+                todayLabel: L("Today"),
                 subtitleLabel: subtitleLabel,
                 deckCount: deckCount
             )
@@ -88,6 +83,8 @@ final class StudyLandingModel {
             let readingRecs = await loadReadingRecs()
 
             contentState = .loaded(summary: summary, decks: deckRows, readingRecs: readingRecs)
+        } catch is CancellationError {
+            return
         } catch {
             Log.reader.error("Error loading: \(error)")
             contentState = .empty

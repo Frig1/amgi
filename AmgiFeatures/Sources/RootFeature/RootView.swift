@@ -53,7 +53,7 @@ public struct RootView: View {
             // subtree only; it does not touch state held on `RootView`
             // itself, so `pendingReviewDeckId` needs the explicit clear
             // below.
-            .id(accountStore.selectedID)
+            .id(CollectionLifecycle.shared.presentationID)
             .onChange(of: accountStore.selectedID) {
                 pendingReviewDeckId = nil
                 wordSheet = nil
@@ -111,7 +111,7 @@ public struct RootView: View {
             }
             .toolbar {
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Done") { wordSheet = nil }
+                    Button(L("Done")) { wordSheet = nil }
                         .accessibilityIdentifier("wordSpotlight.dismiss")
                 }
             }
@@ -148,10 +148,10 @@ public struct RootView: View {
             onSelectStudyDeck: { pendingReviewDeckId = $0 }
         )
         .alert(
-            "Couldn't switch profile",
+            L("Couldn't switch profile"),
             isPresented: $accountStore.hasSwitchFailure
         ) {
-            Button("OK", role: .cancel) { accountStore.switchFailure = nil }
+            Button(L("OK"), role: .cancel) { accountStore.switchFailure = nil }
         } message: {
             Text(accountStore.switchFailure ?? "")
         }

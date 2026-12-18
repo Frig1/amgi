@@ -5,46 +5,50 @@
 //  Created by Vladimir Gusev on 28.04.2026.
 //
 
+import AppCore
 import SwiftUI
 import Theme
 
 struct MaintenanceView: View {
     @State private var model = MaintenanceModel()
     @State private var showResetConfirm = false
+    @State private var resetProfileID: String?
 
     @Environment(\.palette) private var palette
 
     var body: some View {
         SettingsPage {
-            SettingsSectionHeader(title: "Collection")
+            SettingsSectionHeader(title: L("Collection"))
             SettingsGroup {
                 SettingsButtonRow(
-                    title: "Check Database",
+                    title: L("Check Database"),
                     systemImage: "stethoscope",
                     tone: .info,
                     isBusy: model.isChecking
                 ) {
                     Task { await model.checkDatabase() }
                 }
-                .disabled(model.isChecking)
+                .disabled(model.isChecking || model.isResetting)
             }
-            SettingsFootnote("Verifies the integrity of your local Anki collection.")
+            SettingsFootnote(L("Verifies the integrity of your local Anki collection."))
 
-            SettingsSectionHeader(title: "Danger Zone")
+            SettingsSectionHeader(title: L("Danger Zone"))
             SettingsGroup {
                 SettingsButtonRow(
-                    title: "Reset Everything…",
+                    title: L("Reset Everything…"),
                     systemImage: "trash",
                     tone: .danger,
                     isDestructive: true
                 ) {
+                    resetProfileID = AccountStore.shared.selectedID
                     showResetConfirm = true
                 }
+                .disabled(model.isChecking || model.isResetting)
             }
-            SettingsFootnote("Deletes this profile's collection and credentials. You will need to sync or re-import after.")
+            SettingsFootnote(L("Deletes this profile's collection and credentials. You will need to sync or re-import after."))
 
             if !model.statusMessage.isEmpty {
-                SettingsSectionHeader(title: "Status")
+                SettingsSectionHeader(title: L("Status"))
                 SettingsGroup {
                     Text(model.statusMessage)
                         .amgiFont(.caption)
@@ -55,17 +59,18 @@ struct MaintenanceView: View {
                 }
             }
         }
-        .navigationTitle("Maintenance")
+        .navigationTitle(L("Maintenance"))
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(
-            "Reset Everything?",
+            L("Reset Everything?"),
             isPresented: $showResetConfirm,
-            titleVisibility: .visible
-        ) {
-            Button("Reset", role: .destructive) { Task { await model.resetEverything() } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This deletes the active profile's collection database, media, and stored credentials. Other profiles are unaffected. The action cannot be undone.")
+            titleVisibility: .visible,
+            presenting: resetProfileID
+        ) { profileID in
+            Button(L("Reset"), role: .destructive) { Task { await model.resetEverything(for: profileID) } }
+            Button(L("Cancel"), role: .cancel) {}
+        } message: { _ in
+            Text("This deletes the active profile's collection database, media, and stored credentials. Other profiles are unaffected. The action cannot be undone.", bundle: .module)
         }
     }
 }

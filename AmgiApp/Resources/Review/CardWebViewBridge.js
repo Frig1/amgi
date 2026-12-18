@@ -150,17 +150,31 @@ function amgiLookupPopupEnabled() { return !!(amgiCardState().lookupPopupEnabled
 function amgiReplayModeValue() { return amgiCardState().replayMode || 'question'; }
 function amgiPrefetchHTMLValue() { return amgiCardState().prefetchHTML || ''; }
 
+function amgiSetBodyPaddingBottom(minimum) {
+    amgiQueueAction(function() {
+        var state = amgiCardState();
+        state.bodyPaddingBottom = minimum;
+        if (!state.renderedAt) return;
+        document.body.style.setProperty('--amgi-body-padding-bottom', minimum + 'px');
+        document.body.style.setProperty('padding-bottom', state.authorPaddingBottom || '', state.authorPaddingPriority || '');
+        amgiEnsureBodyPadding();
+    });
+}
+
+function amgiEnsureBodyPadding() {
+    var minimum = amgiCardState().bodyPaddingBottom || 16;
+    if (parseFloat(getComputedStyle(document.body).paddingBottom) < minimum) {
+        document.body.style.setProperty('padding-bottom', minimum + 'px', 'important');
+    }
+}
+
 function amgiApplyCardState(state) {
     window.__amgiCardState = Object.assign({}, window.__amgiCardState || {}, state || {});
     var s = amgiCardState();
     var qa = document.getElementById('qa');
     document.body.className = s.bodyClass || document.body.className;
     document.body.style.setProperty('--amgi-body-padding-bottom', (s.bodyPaddingBottom || 16) + 'px');
-    // Also inline and !important: the room under the card for the answer
-    // buttons. A card's own CSS, loaded after the stylesheet above, often
-    // resets it (`body { padding: 0 }`), and the end of a long card then
-    // scrolled no further than behind the buttons.
-    document.body.style.setProperty('padding-bottom', (s.bodyPaddingBottom || 16) + 'px', 'important');
+    document.body.style.removeProperty('padding-bottom');
     document.body.classList.toggle('amgi-centered', !s.alignTop);
     if (qa) qa.style.setProperty('--amgi-card-padding-bottom', (s.cardPaddingBottom || 0) + 'px');
 }
@@ -169,13 +183,6 @@ function amgiApplyCardState(state) {
 // Extraction itself is window.amgiLookup from LookupExtraction.js (shared
 // with the EPUB reader, injected by CardWebView). This only decides whether
 // a tap on a card should look anything up at all.
-//
-// Card templates build their own controls — hint buttons, "show more"
-// toggles, tabs — out of plain <div>/<span> elements with click handlers.
-// A tap on one of those is the template's, not a lookup: it used to reveal
-// the text and open the dictionary on top of it. Three checks catch them:
-// the element looks interactive (role, onclick, tabindex, cursor: pointer),
-// a handler called preventDefault(), or the click changed the page.
 var AMGI_LOOKUP_IGNORED = 'a, button, input, textarea, select, option, label, summary, [contenteditable], ' +
     '[onclick], [role="button"], [role="link"], [role="tab"], [role="checkbox"], [role="switch"], [tabindex], ' +
     '.replay-button, .replay-btn, .sound-btn, #image-occlusion-canvas';
@@ -183,9 +190,7 @@ var AMGI_LOOKUP_IGNORED = 'a, button, input, textarea, select, option, label, su
 function amgiIsTemplateControl(target) {
     if (target.closest(AMGI_LOOKUP_IGNORED)) return true;
     for (var node = target; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
-        try {
-            if (window.getComputedStyle(node).cursor === 'pointer') return true;
-        } catch (e) {}
+        if (node.onclick || window.getComputedStyle(node).cursor === 'pointer') return true;
     }
     return false;
 }
@@ -200,35 +205,43 @@ function amgiCardLookupPayloadAt(x, y, scanLength) {
     return window.amgiLookup.payloadAt(x, y, scanLength);
 }
 
-// Counts DOM changes so a click whose handlers changed the page (revealed a
-// hint, toggled a section) can be told apart from a tap on plain text.
-var amgiDomChangeCount = 0;
-try {
-    new MutationObserver(function(records) { amgiDomChangeCount += records.length; })
-        .observe(document.documentElement, { childList: true, subtree: true, attributes: true, characterData: true });
-} catch (e) {}
-
-// Capture phase runs before any template handler, so this is the count the
-// click started from.
 window.addEventListener('click', function(event) {
-    event.amgiDomChangeStart = amgiDomChangeCount;
-}, true);
-
-document.addEventListener('click', function(event) {
     var state = amgiCardState();
     if (state.renderedAt && Date.now() - state.renderedAt < 300) return;
-    if (event.defaultPrevented) return;
-    // Measure now, while the tapped text is still where it was.
+    var target = event.target;
+    var qa = document.getElementById('qa');
+    if (event.defaultPrevented || !qa || !qa.contains(target)) return;
     var payload = amgiCardLookupPayloadAt(event.clientX, event.clientY, state.dictionaryScanLength);
     if (!payload) return;
-    var start = event.amgiDomChangeStart;
-    // Mutation records arrive as a microtask after the click finishes
-    // dispatching; by this timeout every handler's changes are counted.
+
+    var changed = false;
+    function checkChanges(records) {
+        if (records.some(function(record) {
+            if (record.type === 'characterData') return record.target.parentElement === target;
+            return record.type === 'attributes' || record.target.contains(target);
+        })) changed = true;
+    }
+    var observer = new MutationObserver(checkChanges);
+    observer.observe(qa, {
+        subtree: true, childList: true, characterData: true,
+        attributeFilter: ['hidden', 'open', 'class', 'style', 'aria-hidden', 'aria-expanded']
+    });
+    var bubbled = false;
+    function finishClick(e) {
+        if (e !== event) return;
+        bubbled = true;
+        checkChanges(observer.takeRecords());
+        observer.disconnect();
+    }
+    window.addEventListener('click', finishClick);
     setTimeout(function() {
-        if (typeof start === 'number' && amgiDomChangeCount !== start) return;
+        window.removeEventListener('click', finishClick);
+        observer.disconnect();
+        if (!bubbled || changed || event.defaultPrevented || state !== amgiCardState()) return;
+        if (!target.isConnected || window.getSelection()?.toString()) return;
         try { window.webkit.messageHandlers.amgiLookupText.postMessage(payload); } catch(e) {}
     }, 0);
-}, false);
+}, true);
 
 function amgiSetCardCSS(cssText) {
     var style = document.getElementById('amgi-card-css');
@@ -475,12 +488,17 @@ function amgiReportCardTheme() {
         // Transparent cards have no explicit surface color to sample, so
         // keep the toolbar scheme aligned with the current page theme.
         var isDark = document.documentElement.getAttribute('data-bs-theme') === 'dark';
-        if (parsed && parsed.a > 0) {
-            var r = parsed.r || 0;
-            var g = parsed.g || 0;
-            var b = parsed.b || 0;
-            var luminance = (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
-            isDark = luminance < 0.55;
+        if (parsed && parsed.a === 1) {
+            function linear(channel) {
+                var c = channel / 255;
+                return c <= 0.04045 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+            }
+            var luminance = 0.2126 * linear(parsed.r) + 0.7152 * linear(parsed.g) + 0.0722 * linear(parsed.b);
+            var blackContrast = (luminance + 0.05) / 0.05;
+            var whiteContrast = 1.05 / (luminance + 0.05);
+            isDark = whiteContrast > blackContrast;
+        } else {
+            bg = 'transparent';
         }
         window.webkit.messageHandlers.amgiCardTheme.postMessage({
             backgroundColor: bg,
@@ -1123,6 +1141,11 @@ async function amgiUpdateQA(html, state, onupdate, onshown) {
         try { await amgiSetInnerHTML(qa, normalizedHTML); }
         catch(e) { qa.innerHTML = '<div>Error: ' + String(e).replace(/\n/g,'<br>') + '</div>'; }
 
+        var current = amgiCardState();
+        current.authorPaddingBottom = document.body.style.paddingBottom;
+        current.authorPaddingPriority = document.body.style.getPropertyPriority('padding-bottom');
+        amgiEnsureBodyPadding();
+
         await amgiRunHooks(window.onUpdateHook);
 
         if (needsMathJax) {
@@ -1187,7 +1210,7 @@ function amgiQueueAction(action) {
 }
 
 // ── Public API called from Swift via evaluateJavaScript ───────────────
-function _showQuestion(html, prefetchHTML, bodyclass, autoplay, replayMode, alignTop, bodyPaddingBottom, cardPaddingBottom, lookupPopupEnabled, dictionaryScanLength) {
+function _showQuestion(html, prefetchHTML, bodyclass, autoplay, replayMode, alignTop, cardPaddingBottom, lookupPopupEnabled, dictionaryScanLength) {
     amgiQueueAction(function() {
         return amgiUpdateQA(
             html,
@@ -1199,7 +1222,6 @@ function _showQuestion(html, prefetchHTML, bodyclass, autoplay, replayMode, alig
                 autoplayEnabled: !!autoplay,
                 replayMode: replayMode || 'question',
                 alignTop: !!alignTop,
-                bodyPaddingBottom: bodyPaddingBottom || 16,
                 cardPaddingBottom: cardPaddingBottom || 0,
                 renderedAt: Date.now(),
                 prefetchHTML: prefetchHTML || ''
@@ -1230,7 +1252,7 @@ function _showQuestion(html, prefetchHTML, bodyclass, autoplay, replayMode, alig
     });
 }
 
-function _showAnswer(html, bodyclass, autoplay, replayMode, alignTop, bodyPaddingBottom, cardPaddingBottom, lookupPopupEnabled, dictionaryScanLength) {
+function _showAnswer(html, bodyclass, autoplay, replayMode, alignTop, cardPaddingBottom, lookupPopupEnabled, dictionaryScanLength) {
     amgiQueueAction(function() {
         return amgiUpdateQA(
             html,
@@ -1242,7 +1264,6 @@ function _showAnswer(html, bodyclass, autoplay, replayMode, alignTop, bodyPaddin
                 autoplayEnabled: !!autoplay,
                 replayMode: replayMode || 'answerOnly',
                 alignTop: !!alignTop,
-                bodyPaddingBottom: bodyPaddingBottom || 16,
                 cardPaddingBottom: cardPaddingBottom || 0,
                 renderedAt: Date.now(),
                 prefetchHTML: ''

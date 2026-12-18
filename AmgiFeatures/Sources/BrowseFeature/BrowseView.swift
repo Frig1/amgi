@@ -16,6 +16,15 @@ enum BrowseSortOrder: String, CaseIterable, Sendable {
     case dateDesc = "Date (newest)"
     case titleAsc = "Title (A→Z)"
     case templateAsc = "Type (A→Z)"
+
+    /// The order's display name; `rawValue` stays the stable identifier.
+    var title: String {
+        switch self {
+        case .dateDesc: L("Date (newest)")
+        case .titleAsc: L("Title (A→Z)")
+        case .templateAsc: L("Type (A→Z)")
+        }
+    }
 }
 
 /// Browse container: owns navigation, sheets, selection, and the toolbar,
@@ -45,7 +54,7 @@ package struct BrowseView: View {
     package var body: some View {
         @Bindable var model = model
         decoratedContent
-            .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search notes...")
+            .searchable(text: $model.searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: L("Search notes..."))
             .searchFocused($searchFocused)
             .task { await model.loadInitial() }
             // Keyed on the assembled query so text, deck, and tag changes all
@@ -59,7 +68,7 @@ package struct BrowseView: View {
 
     private var decoratedContent: some View {
         dialogContent
-            .navigationTitle("Browse")
+            .navigationTitle(L("Browse"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { toolbarContent }
             .toolbarVisibility(selectionState.isSelectMode ? .hidden : .automatic, for: .tabBar)
@@ -73,27 +82,27 @@ package struct BrowseView: View {
     private var dialogContent: some View {
         sheetContent
             .confirmationDialog(
-                "Delete this note?",
+                L("Delete this note?"),
                 isPresented: Binding($destination.deleteNote),
                 presenting: pendingSwipeDelete
             ) { note in
-                Button("Delete", role: .destructive) {
+                Button(L("Delete"), role: .destructive) {
                     Task { await model.delete(note.id) }
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L("Cancel"), role: .cancel) {}
             } message: { _ in
-                Text("This action cannot be undone.")
+                Text("This action cannot be undone.", bundle: .module)
             }
             .confirmationDialog(
-                "Delete \(selectionState.count) note\(selectionState.count == 1 ? "" : "s")?",
+                L("Delete \(selectionState.count) notes?"),
                 isPresented: $destination.deleteSelected
             ) {
-                Button("Delete", role: .destructive) {
+                Button(L("Delete"), role: .destructive) {
                     deleteSelected()
                 }
-                Button("Cancel", role: .cancel) {}
+                Button(L("Cancel"), role: .cancel) {}
             } message: {
-                Text("This action cannot be undone.")
+                Text("This action cannot be undone.", bundle: .module)
             }
     }
 
@@ -119,13 +128,13 @@ package struct BrowseView: View {
         }
         #endif
         .alert(
-            "Some changes didn't apply",
+            L("Some changes didn't apply"),
             isPresented: Binding(
                 get: { model.errorMessage != nil },
                 set: { if !$0 { model.errorMessage = nil } }
             )
         ) {
-            Button("OK", role: .cancel) { model.errorMessage = nil }
+            Button(L("OK"), role: .cancel) { model.errorMessage = nil }
         } message: {
             Text(model.errorMessage ?? "")
         }
@@ -155,7 +164,7 @@ package struct BrowseView: View {
     private var toolbarContent: some ToolbarContent {
         if selectionState.isSelectMode {
             ToolbarItem(placement: .confirmationAction) {
-                Button("Done") {
+                Button(L("Done")) {
                     selectionState.exitSelectMode()
                 }
             }
@@ -163,48 +172,48 @@ package struct BrowseView: View {
         } else {
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button("Add Note", systemImage: "square.and.pencil") {
+                    Button(L("Add Note"), systemImage: "square.and.pencil") {
                         destination = .addNote
                     }
                     .keyboardShortcut("n", modifiers: .command)
-                    Button("Add Image Occlusion", systemImage: "rectangle.on.rectangle") {
+                    Button(L("Add Image Occlusion"), systemImage: "rectangle.on.rectangle") {
                         destination = .addImageOcclusion
                     }
                 } label: {
-                    Label("Add", systemImage: "plus")
+                    Label(L("Add"), systemImage: "plus")
                 }
             }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
                     if !model.notes.isEmpty {
                         Section {
-                            Button("Select", systemImage: "checkmark.circle") {
+                            Button(L("Select"), systemImage: "checkmark.circle") {
                                 selectionState.enterSelectMode()
                             }
                         }
                         Section {
-                            Picker("Sort By", selection: $model.sortOrder) {
+                            Picker(L("Sort By"), selection: $model.sortOrder) {
                                 ForEach(BrowseSortOrder.allCases, id: \.self) { order in
-                                    Text(order.rawValue).tag(order)
+                                    Text(order.title).tag(order)
                                 }
                             }
                             .pickerStyle(.inline)
                         }
                     }
                     Section {
-                        Button("Find", systemImage: "magnifyingglass") {
+                        Button(L("Find"), systemImage: "magnifyingglass") {
                             searchFocused = true
                         }
                         .keyboardShortcut("f", modifiers: .command)
-                        Button("Find Duplicates", systemImage: "doc.on.doc") {
+                        Button(L("Find Duplicates"), systemImage: "doc.on.doc") {
                             pendingTool = .duplicates
                         }
-                        Button("Find & Replace", systemImage: "text.magnifyingglass") {
+                        Button(L("Find & Replace"), systemImage: "text.magnifyingglass") {
                             destination = .findReplaceAll
                         }
                     }
                 } label: {
-                    Label("More", systemImage: "ellipsis")
+                    Label(L("More"), systemImage: "ellipsis")
                 }
             }
         }
@@ -216,24 +225,24 @@ package struct BrowseView: View {
             Button {
                 suspendSelected()
             } label: {
-                Label("Suspend", systemImage: "pause.circle")
+                Label(L("Suspend"), systemImage: "pause.circle")
             }
             .disabled(selectionState.isEmpty)
         }
         ToolbarItem(placement: .bottomBar) { Spacer() }
         ToolbarItem(placement: .bottomBar) {
             Menu {
-                Button { applyFlag(1) } label: { Label("Red flag",       systemImage: "flag.fill") }
-                Button { applyFlag(2) } label: { Label("Orange flag",    systemImage: "flag.fill") }
-                Button { applyFlag(3) } label: { Label("Green flag",     systemImage: "flag.fill") }
-                Button { applyFlag(4) } label: { Label("Blue flag",      systemImage: "flag.fill") }
-                Button { applyFlag(5) } label: { Label("Pink flag",      systemImage: "flag.fill") }
-                Button { applyFlag(6) } label: { Label("Turquoise flag", systemImage: "flag.fill") }
-                Button { applyFlag(7) } label: { Label("Purple flag",    systemImage: "flag.fill") }
+                Button { applyFlag(1) } label: { Label(L("Red flag"),       systemImage: "flag.fill") }
+                Button { applyFlag(2) } label: { Label(L("Orange flag"),    systemImage: "flag.fill") }
+                Button { applyFlag(3) } label: { Label(L("Green flag"),     systemImage: "flag.fill") }
+                Button { applyFlag(4) } label: { Label(L("Blue flag"),      systemImage: "flag.fill") }
+                Button { applyFlag(5) } label: { Label(L("Pink flag"),      systemImage: "flag.fill") }
+                Button { applyFlag(6) } label: { Label(L("Turquoise flag"), systemImage: "flag.fill") }
+                Button { applyFlag(7) } label: { Label(L("Purple flag"),    systemImage: "flag.fill") }
                 Divider()
-                Button { applyFlag(0) } label: { Label("Clear flag",     systemImage: "flag.slash") }
+                Button { applyFlag(0) } label: { Label(L("Clear flag"),     systemImage: "flag.slash") }
             } label: {
-                Label("Flag", systemImage: "flag")
+                Label(L("Flag"), systemImage: "flag")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -242,7 +251,7 @@ package struct BrowseView: View {
             Button {
                 destination = .batchTag
             } label: {
-                Label("Tags", systemImage: "tag")
+                Label(L("Tags"), systemImage: "tag")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -251,7 +260,7 @@ package struct BrowseView: View {
             Button {
                 destination = .findReplaceSelected
             } label: {
-                Label("Find & Replace", systemImage: "text.magnifyingglass")
+                Label(L("Find & Replace"), systemImage: "text.magnifyingglass")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -260,7 +269,7 @@ package struct BrowseView: View {
             Button(role: .destructive) {
                 destination = .deleteSelected
             } label: {
-                Label("Delete", systemImage: "trash")
+                Label(L("Delete"), systemImage: "trash")
             }
             .disabled(selectionState.isEmpty)
         }
@@ -296,6 +305,7 @@ package struct BrowseView: View {
 /// state from the model and drives mutations through it, but owns no I/O of
 /// its own — so it renders in a `#Preview` from a seeded model.
 struct BrowseContent: View {
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.palette) private var palette
     @Bindable var model: BrowseModel
     @Binding var selectionState: BrowseSelectionState
@@ -315,17 +325,17 @@ struct BrowseContent: View {
         if model.notes.isEmpty && !model.isLoading && model.searchText.isEmpty
             && model.activeDeck == nil && model.activeTag == nil {
             ContentUnavailableView(
-                "Browse Notes",
+                L("Browse Notes"),
                 systemImage: "magnifyingglass",
-                description: Text("Search by content, tags, or filter by deck.")
+                description: Text("Search by content, tags, or filter by deck.", bundle: .module)
             )
         } else if model.notes.isEmpty && !model.isLoading && model.searchFailed {
             ContentUnavailableView {
-                Label("Search Failed", systemImage: "exclamationmark.triangle")
+                Label(L("Search Failed"), systemImage: "exclamationmark.triangle")
             } description: {
-                Text("The collection couldn't be searched.")
+                Text("The collection couldn't be searched.", bundle: .module)
             } actions: {
-                Button("Try Again") {
+                Button(L("Try Again")) {
                     Task { await model.performSearch(debounce: .zero) }
                 }
             }
@@ -342,13 +352,18 @@ struct BrowseContent: View {
         List(selection: listSelection) {
             ForEach(model.sortedNotes, id: \.id) { note in
                 noteRow(note)
-                    // Marked notes stand out as in Anki's browser.
-                    .listRowBackground(NoteMark.isMarked(tags: note.tags) ? NoteMark.rowBackground : nil)
+                    .listRowBackground(
+                        NoteMark.rowBackground(
+                            tags: note.tags,
+                            isSelected: selectionState.contains(note.id),
+                            scheme: colorScheme
+                        )?.background(palette.surface)
+                    )
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         Button(role: .destructive) {
                             onSwipeDelete(note)
                         } label: {
-                            Label("Delete", systemImage: "trash")
+                            Label(L("Delete"), systemImage: "trash")
                         }
                     }
             }
@@ -359,60 +374,41 @@ struct BrowseContent: View {
             }
         }
         #if os(iOS)
-        .environment(\.editMode, editMode)
+        .environment(\.editMode, $selectionState.listEditMode)
         #endif
     }
 
-    /// The system list selection, so select mode gets the platform's own
-    /// checkmarks, tap-to-toggle, VoiceOver traits and two-finger drag to
-    /// select a run of notes. iOS only: on macOS a selectable list would
-    /// change what a click on a note row does.
-    ///
-    /// Writes outside select mode are dropped: tapping a row's
-    /// `NavigationLink` also selects that row, and keeping it would leave a
-    /// selection behind on the way back. Select mode itself only turns on
-    /// through edit mode — the menu, the long press, or the two-finger drag,
-    /// which switches editing on before it selects.
     private var listSelection: Binding<Set<NoteID>>? {
         #if os(iOS)
-        Binding(
-            get: { selectionState.selectedNoteIDs },
-            set: { ids in
-                guard selectionState.isSelectMode else { return }
-                selectionState.selectedNoteIDs = ids
-            }
-        )
+        $selectionState.listSelection
         #else
         nil
         #endif
     }
 
-    #if os(iOS)
-    /// Select mode and the list's edit mode are one state. The Select menu
-    /// item and the long press turn it on from our side; a two-finger drag
-    /// turns it on from the list's side.
-    private var editMode: Binding<EditMode> {
-        Binding(
-            get: { selectionState.isSelectMode ? .active : .inactive },
-            set: { mode in
-                if mode.isEditing {
-                    selectionState.beginSelecting()
-                } else {
-                    selectionState.exitSelectMode()
-                }
-            }
-        )
-    }
-    #endif
-
     @ViewBuilder
     private func noteRow(_ note: NoteRecord) -> some View {
         HStack {
             if selectionState.isSelectMode {
-                // The list draws the checkmark and owns tap-to-toggle and the
-                // selected trait, so the row is just the note.
+                #if os(iOS)
                 NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid])
                     .onAppear { onRowAppear(note) }
+                #else
+                Button {
+                    selectionState.toggle(note.id)
+                } label: {
+                    HStack {
+                        Image(systemName: selectionState.contains(note.id) ? "checkmark.circle.fill" : "circle")
+                            .foregroundStyle(selectionState.contains(note.id) ? palette.accent : palette.textSecondary)
+                            .accessibilityHidden(true)
+                        NoteRowView(note: note, notetypeName: model.notetypeNames[note.mid])
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressScale)
+                .accessibilityAddTraits(selectionState.contains(note.id) ? .isSelected : [])
+                .onAppear { onRowAppear(note) }
+                #endif
             } else {
                 HStack {
                     NavigationLink {
@@ -436,7 +432,7 @@ struct BrowseContent: View {
                 // The long press is the only way into select mode, and it's
                 // not a gesture VoiceOver can perform — expose it as a named
                 // action in the rotor as well.
-                .accessibilityAction(named: "Select") {
+                .accessibilityAction(named: L("Select")) {
                     selectionState.enterSelectMode(preselect: note.id)
                 }
             }
@@ -470,8 +466,8 @@ struct BrowseContent: View {
 
     private var tagChipRow: some View {
         ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                chipButton(label: "All", isSelected: model.activeTag == nil) {
+            LazyHStack(spacing: 8) {
+                chipButton(label: L("All"), isSelected: model.activeTag == nil) {
                     model.activeTag = nil
                 }
                 ForEach(model.allTags, id: \.self) { tag in
@@ -483,6 +479,7 @@ struct BrowseContent: View {
             .padding(.horizontal)
             .padding(.vertical, 8)
         }
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var deckFilterBar: some View {
@@ -490,7 +487,7 @@ struct BrowseContent: View {
             // Top-level deck chips
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 8) {
-                    chipButton(label: "All", isSelected: model.activeDeck == nil) {
+                    chipButton(label: L("All"), isSelected: model.activeDeck == nil) {
                         model.parentDeck = nil
                         model.activeDeck = nil
                     }
@@ -514,7 +511,7 @@ struct BrowseContent: View {
                     HStack(spacing: 8) {
                         // "All" chip = parent deck (includes subdecks)
                         chipButton(
-                            label: "All",
+                            label: L("All"),
                             isSelected: model.activeDeck?.id == model.parentDeck?.id,
                             small: true
                         ) {
@@ -551,7 +548,7 @@ private extension BrowseContent {
                 .padding(.horizontal, small ? 10 : 12)
                 .padding(.vertical, small ? 4 : 6)
                 .background(isSelected ? palette.accent : palette.surface)
-                .foregroundStyle(isSelected ? .white : palette.textPrimary)
+                .foregroundStyle(isSelected ? palette.onAccent : palette.textPrimary)
                 .clipShape(Capsule())
         }
         .buttonStyle(.pressScale)

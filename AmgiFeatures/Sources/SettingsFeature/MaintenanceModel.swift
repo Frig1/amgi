@@ -5,13 +5,14 @@
 //  Created by Vladimir Gusev on 26.06.2026.
 //
 
-import AppCore
 import AppShared
 import AnkiBackend
 import AnkiServices
 import AnkiSync
 import Dependencies
 import Foundation
+import SyncFeature
+import Theme
 
 /// Collection-maintenance I/O for the settings screen. Owns the backend and
 /// collection-service dependencies plus the status message so the view
@@ -24,10 +25,13 @@ final class MaintenanceModel {
 
     @ObservationIgnored @Dependency(\.ankiBackend) private var backend
     @ObservationIgnored @Dependency(\.collectionService) private var collectionService
+    @ObservationIgnored @Dependency(\.syncCoordinator) private var syncCoordinator
 
     private(set) var isChecking = false
+    private(set) var isResetting = false
 
     func checkDatabase() async {
+        guard !isChecking, !isResetting, CollectionLifecycle.shared.current != nil else { return }
         isChecking = true
         defer { isChecking = false }
         do {
@@ -37,10 +41,10 @@ final class MaintenanceModel {
             let service = collectionService
             let problems = try await backendOffload { try service.checkDatabase() }
             statusMessage = problems.isEmpty
-                ? "Database check passed"
-                : "Database check completed:\n" + problems.joined(separator: "\n")
+                ? L("Database check passed")
+                : L("Database check completed:\n\(problems.joined(separator: "\n"))")
         } catch {
-            statusMessage = "Database check error: \(error.localizedDescription)"
+            statusMessage = L("Database check error: \(error.localizedDescription)")
         }
     }
 
@@ -52,26 +56,23 @@ final class MaintenanceModel {
     /// entries intact — the app would restart listing profiles whose data
     /// was gone but whose sync credentials still worked, and the next sync
     /// could push an empty collection up.
-    func resetEverything() async {
-        let profileID = AccountStore.shared.current.id
-        let profileDirectory = AccountStore.profileDirectory(for: profileID)
-        let backend = self.backend
+    func resetEverything(for profileID: String) async {
+        guard !isChecking, !isResetting else { return }
+        isResetting = true
+        defer { isResetting = false }
         do {
-            try await backendOffload { try backend.closeCollection() }
+            try await CollectionTransition.live.reset(
+                profileID: profileID,
+                cancelSync: { await self.syncCoordinator.cancelAndWait() },
+                close: {
+                    let backend = self.backend
+                    try await backendOffload { try backend.closeCollection() }
+                },
+                clearCredentials: KeychainHelper.removeAll(forProfile:)
+            )
+            statusMessage = L("Reset complete. Please restart the app.")
         } catch {
-            // Already closed, or never opened — deletion is still correct.
-        }
-        KeychainHelper.deleteAll(forProfile: profileID)
-        WordSpotlightController.shared.reset(profileID: profileID)
-        do {
-            try FileManager.default.removeItem(at: profileDirectory)
-            statusMessage = "Reset complete. Please restart the app."
-        } catch CocoaError.fileNoSuchFile {
-            statusMessage = "Reset complete. Please restart the app."
-        } catch {
-            // Reporting success on a failed delete left the user believing
-            // their data was gone when it was not.
-            statusMessage = "Reset failed: \(error.localizedDescription)"
+            statusMessage = L("Reset failed: \(error.localizedDescription)")
         }
     }
 }

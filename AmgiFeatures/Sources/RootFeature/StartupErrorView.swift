@@ -6,6 +6,7 @@
 //
 
 import AppCore
+import AppShared
 import Theme
 import UI
 import AnkiSync
@@ -25,6 +26,8 @@ struct StartupErrorView: View {
     @Environment(\.palette) private var palette
     @State private var showResetConfirm = false
     @State private var didReset = false
+    @State private var isResetting = false
+    @State private var resetError: String?
 
     var body: some View {
         VStack(spacing: AmgiSpacing.lg) {
@@ -32,7 +35,7 @@ struct StartupErrorView: View {
                 .amgiFont(.displayHero)
                 .foregroundStyle(palette.textSecondary)
 
-            Text("Couldn't open your collection")
+            Text("Couldn't open your collection", bundle: .module)
                 .amgiFont(.cardTitle)
 
             Text(message)
@@ -41,40 +44,58 @@ struct StartupErrorView: View {
                 .multilineTextAlignment(.center)
 
             if didReset {
-                Text("Collection removed. Quit and reopen Amgi, then sync to restore your cards.")
+                Text("Collection removed. Quit and reopen Amgi, then sync to restore your cards.", bundle: .module)
                     .amgiStatusText(.info, font: .caption)
                     .multilineTextAlignment(.center)
             } else {
-                Text("If you sync, your cards are safe on the server and will come back after a reset.")
+                Text("If you sync, your cards are safe on the server and will come back after a reset.", bundle: .module)
                     .amgiFont(.caption)
                     .foregroundStyle(palette.textSecondary)
                     .multilineTextAlignment(.center)
 
-                Button("Reset This Profile's Collection", role: .destructive) {
+                if let resetError {
+                    Text(resetError)
+                        .amgiStatusText(.danger, font: .caption)
+                        .multilineTextAlignment(.center)
+                }
+
+                Button(L("Reset This Profile's Collection"), role: .destructive) {
                     showResetConfirm = true
                 }
                 .buttonStyle(.borderedProminent)
+                .disabled(isResetting)
             }
         }
         .padding(AmgiSpacing.xl)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .themedRoot()
         .confirmationDialog(
-            "Reset this profile's collection?",
+            L("Reset this profile's collection?"),
             isPresented: $showResetConfirm,
             titleVisibility: .visible
         ) {
-            Button("Delete Collection", role: .destructive) { reset() }
-            Button("Cancel", role: .cancel) {}
+            Button(L("Delete Collection"), role: .destructive) { reset() }
+            Button(L("Cancel"), role: .cancel) {}
         } message: {
-            Text("Deletes the local collection and sync credentials for this profile. Other profiles are untouched.")
+            Text("Deletes the local collection and sync credentials for this profile. Other profiles are untouched.", bundle: .module)
         }
     }
 
     private func reset() {
-        let profileID = AccountStore.shared.current.id
-        KeychainHelper.deleteAll(forProfile: profileID)
-        try? FileManager.default.removeItem(at: AccountStore.profileDirectory(for: profileID))
-        didReset = true
+        guard !isResetting else { return }
+        isResetting = true
+        resetError = nil
+        let profileID = AccountStore.shared.selectedID
+        Task {
+            defer { isResetting = false }
+            do {
+                try await CollectionTransition.live.recoverAtStartup(
+                    profileID: profileID, clearCredentials: KeychainHelper.removeAll(forProfile:)
+                )
+                didReset = true
+            } catch {
+                resetError = error.localizedDescription
+            }
+        }
     }
 }

@@ -31,21 +31,17 @@ extension SyncService: DependencyKey {
         @Dependency(\.ankiBackend) var backend
         return Self(
             sync: { endpoint, hostKey in
-                var auth = SyncAuth(hkey: hostKey, endpoint: endpoint)
+                var auth = SyncAuth(hkey: hostKey, endpoint: try SyncEndpoint.normalized(endpoint))
 
                 do {
+                    try Task.checkCancellation()
                     let result = try await backend.invoke(.syncCollection(auth: auth, syncMedia: true))
+                    try Task.checkCancellation()
                     logger.info("SyncCollection: required=\(result.required), message='\(result.serverMessage)'")
 
                     if let rawEndpoint = result.newEndpoint {
-                        // Use the normalized form: Rust reads "http:/evil.com" as http://evil.com.
-                        guard let newEndpoint = try? SyncEndpoint.normalized(rawEndpoint) else {
-                            throw SyncError(message: "The server redirected sync to an unencrypted public address. Sync stopped.")
-                        }
+                        let newEndpoint = try SyncEndpoint.normalized(rawEndpoint)
                         auth = SyncAuth(hkey: auth.hkey, endpoint: newEndpoint)
-                        // AnkiWeb pins upload/download to a specific shard and
-                        // only emits the redirect here — persist it so later
-                        // FullUploadOrDownload calls hit the shard directly.
                         try KeychainHelper.saveCurrentEndpoint(newEndpoint)
                     }
 
@@ -59,6 +55,7 @@ extension SyncService: DependencyKey {
 
                     case .fullDownload:
                         logger.info("Full download required (local collection empty)")
+                        try Task.checkCancellation()
                         try await backend.invoke(.fullUploadOrDownload(
                             auth: auth, upload: false, serverUsn: result.serverMediaUsn
                         ))
@@ -86,12 +83,13 @@ extension SyncService: DependencyKey {
                 }
             },
             fullSync: { endpoint, hostKey, direction, syncMedia in
-                let auth = SyncAuth(hkey: hostKey, endpoint: endpoint)
+                let auth = SyncAuth(hkey: hostKey, endpoint: try SyncEndpoint.normalized(endpoint))
                 do {
                     try await backend.invoke(.fullUploadOrDownload(
                         auth: auth, upload: direction == .upload, serverUsn: nil
                     ))
                     // serverUsn 0 would claim a known media version; SyncMedia fetches the real one.
+                    try Task.checkCancellation()
                     if syncMedia { try await backend.invoke(.syncMedia(auth: auth)) }
                 } catch let error as BackendError {
                     logger.error("Full sync error: \(error.message)")
@@ -124,7 +122,7 @@ extension SyncService: DependencyKey {
             login: { endpoint, username, password in
                 do {
                     let hkey = try await backend.invoke(.syncLogin(
-                        endpoint: endpoint, username: username, password: password
+                        endpoint: try SyncEndpoint.normalized(endpoint), username: username, password: password
                     ))
                     logger.info("Login successful for \(username)")
                     return hkey

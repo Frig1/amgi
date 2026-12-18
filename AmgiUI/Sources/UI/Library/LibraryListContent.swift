@@ -55,20 +55,20 @@ public struct LibraryListContent: View {
             ProgressView()
         case .empty:
             ContentUnavailableView {
-                Label("No Decks", systemImage: "rectangle.stack")
+                Label(L("No Decks"), systemImage: "rectangle.stack")
             } description: {
-                Text("Sync with your server, or create a deck to get started.")
+                Text("Sync with your server, or create a deck to get started.", bundle: .module)
             } actions: {
-                Button("Create Deck", action: onCreateDeck)
+                Button(L("Create Deck"), action: onCreateDeck)
                     .buttonStyle(.borderedProminent)
             }
         case .failed(let message):
             ContentUnavailableView {
-                Label("Couldn't Load Decks", systemImage: "exclamationmark.triangle")
+                Label(L("Couldn't Load Decks"), systemImage: "exclamationmark.triangle")
             } description: {
                 Text(message)
             } actions: {
-                Button("Try Again") { Task { await onRefresh() } }
+                Button(L("Try Again")) { Task { await onRefresh() } }
                     .buttonStyle(.borderedProminent)
             }
         case .loaded(let rows, let hero, let heatmap):
@@ -78,7 +78,27 @@ public struct LibraryListContent: View {
 
     @ViewBuilder
     private func loadedList(rows: [DeckRowViewData], hero: HeroData, heatmap: HeatmapCardData?) -> some View {
-        List {
+        Group {
+            switch layout {
+            case .list:
+                List { sections(rows: rows, hero: hero, heatmap: heatmap) }
+                    .libraryListStyle()
+                    .scrollContentBackground(.hidden)
+            case .grid:
+                ScrollView {
+                    LazyVStack(spacing: AmgiSpacing.md) {
+                        sections(rows: rows, hero: hero, heatmap: heatmap)
+                    }
+                    .padding()
+                }
+            }
+        }
+        .refreshable { await onRefresh() }
+    }
+
+    @ViewBuilder
+    private func sections(rows: [DeckRowViewData], hero: HeroData, heatmap: HeatmapCardData?) -> some View {
+        Group {
             Section {
                 LibraryHeroCard(
                     data: hero,
@@ -118,9 +138,6 @@ public struct LibraryListContent: View {
                             )
                         }
                     }
-                    .listRowInsets(EdgeInsets(top: 0, leading: 16, bottom: 0, trailing: 16))
-                    .listRowBackground(Color.clear)
-                    .listRowSeparator(.hidden)
                 }
             } header: {
                 deckSectionHeader
@@ -134,16 +151,13 @@ public struct LibraryListContent: View {
                     .listRowSeparator(.hidden)
             }
         }
-        .libraryListStyle()
-        .scrollContentBackground(.hidden)
-        .refreshable { await onRefresh() }
     }
 
     private var deckSectionHeader: some View {
         HStack {
-            Text("Decks")
+            Text("Decks", bundle: .module)
             Spacer()
-            Picker("Deck view", selection: $layout) {
+            Picker(L("Deck view"), selection: $layout) {
                 ForEach(DeckLayout.allCases) { option in
                     Label(option.label, systemImage: option.symbol).tag(option)
                 }

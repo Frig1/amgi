@@ -49,14 +49,10 @@ struct ReviewContent: View {
         destination == nil && !confirmDeleteNote
     }
 
-    /// With "match toolbar to card background" on, the whole screen takes
-    /// the card's color — the render-mode chip row, the strip under the
-    /// answer buttons and the home-indicator area included — so the card
-    /// reads as one surface instead of a panel set into the app background.
-    private var screenBackground: Color {
-        autoMatchCardBackground && session.cardChromeColor != .clear
-            ? session.cardChromeColor
-            : palette.background
+    private var matchesCard: Bool {
+        guard autoMatchCardBackground, session.startError == nil, !session.isFinished,
+              session.currentCardId != nil, case .html = session.resolvedMode else { return false }
+        return session.cardChromeColor != .clear
     }
 
     var body: some View {
@@ -87,7 +83,7 @@ struct ReviewContent: View {
                     )
                 }
             }
-            .background(screenBackground)
+            .background(matchesCard ? session.cardChromeColor : palette.background)
             .reviewHaptics(session: session)
             .reviewStudyNotice(session.studyNotice)
             .navigationBarTitleDisplayMode(.inline)
@@ -99,7 +95,7 @@ struct ReviewContent: View {
                     } label: {
                         Image(systemName: "xmark")
                     }
-                    .accessibilityLabel("Close")
+                    .accessibilityLabel(L("Close"))
                 }
                 ToolbarItem(placement: .principal) {
                     ReviewDeckTitle(session: session)
@@ -130,7 +126,7 @@ struct ReviewContent: View {
                 onAction: { session.respondToCardAction($0) }
             )
             #if canImport(UIKit)
-            .cardChromeToolbar(session: session, enabled: autoMatchCardBackground)
+            .cardChromeToolbar(session: session, enabled: matchesCard)
             #endif
             .sheet(item: $destination.editNote) { note in
                 NavigationStack {
@@ -170,7 +166,7 @@ struct ReviewContent: View {
             } label: {
                 Image(systemName: "xmark")
             }
-            .accessibilityLabel("Close")
+            .accessibilityLabel(L("Close"))
 
             Spacer()
             ReviewDeckTitle(session: session)
@@ -199,6 +195,10 @@ struct ReviewContent: View {
 
 // MARK: - Toolbar chrome
 
+extension EnvironmentValues {
+    @Entry var reviewChromeForeground: Color? = nil
+}
+
 private struct CardChromeToolbar: ViewModifier {
     let session: ReviewSession
     let enabled: Bool
@@ -211,7 +211,9 @@ private struct CardChromeToolbar: ViewModifier {
     }
 
     func body(content: Content) -> some View {
+        let foreground: Color? = enabled ? (session.cardChromeIsDark ? .white : .black) : nil
         content
+            .environment(\.reviewChromeForeground, foreground)
             .toolbarBackground(
                 matchesCard ? session.cardChromeColor : Color.clear,
                 for: .navigationBar
@@ -221,7 +223,7 @@ private struct CardChromeToolbar: ViewModifier {
                 for: .navigationBar
             )
             .toolbarColorScheme(
-                matchesCard ? (session.cardChromeIsDark ? .dark : .light) : nil,
+                enabled ? (session.cardChromeIsDark ? .dark : .light) : nil,
                 for: .navigationBar
             )
     }
@@ -318,8 +320,8 @@ private extension ReviewSession.StudyNotice {
     /// least one.
     var caption: String {
         cardsTakenOutOfStudyCount == 1
-            ? "Card taken out of study"
-            : "\(cardsTakenOutOfStudyCount) cards taken out of study"
+            ? L("Card taken out of study")
+            : L("\(cardsTakenOutOfStudyCount) cards taken out of study")
     }
 }
 
@@ -329,11 +331,12 @@ private struct ReviewDeckTitle: View {
     let session: ReviewSession
 
     @Environment(\.palette) private var palette
+    @Environment(\.reviewChromeForeground) private var chromeForeground
 
     var body: some View {
         Text(session.deckName)
             .amgiFont(.bodyEmphasis)
-            .foregroundStyle(palette.textPrimary)
+            .foregroundStyle(chromeForeground ?? palette.textPrimary)
             .lineLimit(1)
             .minimumScaleFactor(0.8)
     }
@@ -343,6 +346,7 @@ private struct ReviewPositionCounter: View {
     let session: ReviewSession
 
     @Environment(\.palette) private var palette
+    @Environment(\.reviewChromeForeground) private var chromeForeground
 
     var body: some View {
         let position = session.cardPosition
@@ -350,10 +354,10 @@ private struct ReviewPositionCounter: View {
         Text("\(position)/\(total)")
             .amgiFont(.caption)
             .monospacedDigit()
-            .foregroundStyle(palette.textSecondary)
+            .foregroundStyle(chromeForeground ?? palette.textSecondary)
             .contentTransition(.numericText())
             .animation(AmgiMotion.quick, value: position)
-            .accessibilityLabel("Card \(position) of \(total)")
+            .accessibilityLabel(L("Card \(position) of \(total)"))
     }
 }
 
@@ -369,7 +373,7 @@ private struct ReviewUndoButton: View {
         }
         .disabled(!session.canUndo)
         .keyboardShortcut(shortcutEnabled ? KeyboardShortcut("z", modifiers: .command) : nil)
-        .accessibilityLabel("Undo")
+        .accessibilityLabel(L("Undo"))
     }
 }
 
@@ -382,6 +386,7 @@ private struct CardActionsMenu: View {
     @Binding var confirmDeleteNote: Bool
 
     @Environment(\.palette) private var palette
+    @Environment(\.reviewChromeForeground) private var chromeForeground
 
     var body: some View {
         Menu {
@@ -397,14 +402,14 @@ private struct CardActionsMenu: View {
                 Button {
                     destination = session.currentNote.map(ReviewDestination.editNote)
                 } label: {
-                    Label("Edit Note", systemImage: "pencil")
+                    Label(L("Edit Note"), systemImage: "pencil")
                 }
                 .disabled(session.currentNote == nil)
 
                 Button {
                     destination = session.currentTemplateTarget.map(ReviewDestination.editTemplate)
                 } label: {
-                    Label("Edit Template", systemImage: "square.and.pencil")
+                    Label(L("Edit Template"), systemImage: "square.and.pencil")
                 }
                 .disabled(session.currentTemplateTarget == nil)
 
@@ -414,7 +419,7 @@ private struct CardActionsMenu: View {
                     // the query is pre-populated.
                     destination = .lookup("")
                 } label: {
-                    Label("Look Up", systemImage: "character.book.closed")
+                    Label(L("Look Up"), systemImage: "character.book.closed")
                 }
 
                 Button {
@@ -425,7 +430,7 @@ private struct CardActionsMenu: View {
                     }
                 } label: {
                     Label(
-                        session.isAudioPlaying ? "Stop Audio" : "Replay Audio",
+                        session.isAudioPlaying ? L("Stop Audio") : L("Replay Audio"),
                         systemImage: session.isAudioPlaying ? "pause.circle" : "play.circle"
                     )
                 }
@@ -445,11 +450,11 @@ private struct CardActionsMenu: View {
             Image(systemName: "ellipsis.circle")
                 .foregroundStyle(
                     cardActions.currentFlag == 0
-                        ? palette.accent
+                        ? (chromeForeground ?? palette.accent)
                         : CardFlag.color(cardActions.currentFlag)
                 )
         }
-        .accessibilityLabel("Card actions")
+        .accessibilityLabel(L("Card actions"))
     }
 }
 
@@ -459,13 +464,14 @@ private struct ReviewProgressBar: View {
     let session: ReviewSession
 
     @Environment(\.palette) private var palette
+    @Environment(\.reviewChromeForeground) private var chromeForeground
 
     var body: some View {
         let fraction = min(max(session.progressFraction, 0), 1)
         ZStack(alignment: .leading) {
-            Capsule().fill(palette.separator)
+            Capsule().fill(chromeForeground?.opacity(0.2) ?? palette.separator)
             Capsule()
-                .fill(palette.accent)
+                .fill(chromeForeground ?? palette.accent)
                 .scaleEffect(x: fraction, y: 1, anchor: .leading)
         }
         .frame(height: 3)
@@ -484,11 +490,11 @@ private struct ReviewStartFailureView: View {
 
     var body: some View {
         ContentUnavailableView {
-            Label("Couldn't Start Reviewing", systemImage: "exclamationmark.triangle")
+            Label(L("Couldn't Start Reviewing"), systemImage: "exclamationmark.triangle")
         } description: {
             Text(message)
         } actions: {
-            Button("Try Again", action: onRetry)
+            Button(L("Try Again"), action: onRetry)
                 .buttonStyle(AmgiPrimaryButtonStyle())
         }
     }
@@ -508,19 +514,19 @@ private struct ReviewFinishedView: View {
                 .font(.system(size: glyphSize))
                 .foregroundStyle(palette.positive)
                 .accessibilityHidden(true)   // "Congratulations!" below says it
-            Text("Congratulations!")
+            Text("Congratulations!", bundle: .module)
                 .amgiFont(.sectionHeading)
                 .foregroundStyle(palette.textPrimary)
-            Text("You've reviewed \(session.sessionStats.reviewed) cards")
+            Text("You've reviewed \(session.sessionStats.reviewed) cards", bundle: .module)
                 .amgiFont(.body)
                 .foregroundStyle(palette.textSecondary)
             if session.sessionStats.reviewed > 0 {
-                Text("Accuracy: \(Int(session.sessionStats.accuracy * 100))%")
+                Text("Accuracy: \(Int(session.sessionStats.accuracy * 100))%", bundle: .module)
                     .amgiFont(.body)
                     .foregroundStyle(palette.textSecondary)
             }
             Spacer()
-            Button("Done", action: onDone)
+            Button(L("Done"), action: onDone)
                 .buttonStyle(AmgiPrimaryButtonStyle())
                 .padding()
         }

@@ -33,18 +33,16 @@ public struct ReviewsChart: View {
         let color: Color
     }
 
-    private var entries: [ReviewEntry] {
-        let maxDay = period.days
+    private func entries(in days: ClosedRange<Int>) -> [ReviewEntry] {
         let types: [(String, KeyPath<ReviewCountsAndTimes.Reviews, Int>, Color)] = [
-            ("Learn", \.learn, palette.cardStateNew),
-            ("Relearn", \.relearn, palette.cardStateRelearn),
-            ("Young", \.young, palette.cardStateLearning),
-            ("Mature", \.mature, palette.cardStateMature),
-            ("Filtered", \.filtered, palette.textTertiary),
+            (L("Learn"), \.learn, palette.cardStateNew),
+            (L("Relearn"), \.relearn, palette.cardStateRelearn),
+            (L("Young"), \.young, palette.cardStateLearning),
+            (L("Mature"), \.mature, palette.cardStateMature),
+            (L("Filtered"), \.filtered, palette.textTertiary),
         ]
         var result: [ReviewEntry] = []
-        for (day, rev) in reviews.count {
-            guard day <= 0, abs(day) <= maxDay else { continue }
+        for (day, rev) in reviews.count where days.contains(day) {
             for (typeIndex, (name, kp, color)) in types.enumerated() {
                 let value = rev[keyPath: kp]
                 if value > 0 {
@@ -69,36 +67,38 @@ public struct ReviewsChart: View {
     }
 
     public var body: some View {
-        let entries = self.entries
+        let days = period.pastDays(in: reviews.count.keys)
+        let entries = self.entries(in: days)
         AmgiCard(
             background: .surface,
             cornerRadius: AmgiRadius.inset,
             contentInsets: EdgeInsets(top: 16, leading: 16, bottom: 16, trailing: 16)
         ) {
             VStack(alignment: .leading, spacing: 8) {
-                Text("Reviews").amgiFont(.bodyEmphasis)
+                Text("Reviews", bundle: .module).amgiFont(.bodyEmphasis)
 
                 if entries.isEmpty {
-                    Text("No review data").foregroundStyle(palette.textSecondary).frame(height: 180)
+                    Text("No review data", bundle: .module).foregroundStyle(palette.textSecondary).frame(height: 180)
                 } else {
                     Chart(entries) { entry in
                         BarMark(
-                            x: .value("Day", entry.day),
-                            y: .value("Count", entry.count)
+                            x: .value(L("Day"), entry.day),
+                            y: .value(L("Count"), entry.count)
                         )
-                        .foregroundStyle(by: .value("Type", entry.type))
+                        .foregroundStyle(by: .value(L("Type"), entry.type))
                         .accessibilityLabel("\(entry.type), \(ChartSpeech.day(entry.day))")
-                        .accessibilityValue(ChartSpeech.count(entry.count, "review"))
+                        .accessibilityValue(ChartSpeech.count(entry.count, .review))
                     }
                     .chartForegroundStyleScale([
-                        "Learn": palette.cardStateNew,
-                        "Relearn": palette.cardStateRelearn,
-                        "Young": palette.cardStateLearning,
-                        "Mature": palette.cardStateMature,
-                        "Filtered": palette.textTertiary,
+                        L("Learn"): palette.cardStateNew,
+                        L("Relearn"): palette.cardStateRelearn,
+                        L("Young"): palette.cardStateLearning,
+                        L("Mature"): palette.cardStateMature,
+                        L("Filtered"): palette.textTertiary,
                     ])
+                    .chartXScale(domain: days.dayChartDomain)
                     .chartXAxis {
-                        AxisMarks(values: .automatic(desiredCount: 5)) { _ in
+                        AxisMarks(values: days.dayChartTicks) { _ in
                             AxisGridLine()
                             AxisValueLabel()
                         }
@@ -107,8 +107,8 @@ public struct ReviewsChart: View {
                 }
 
                 HStack(spacing: 16) {
-                    footerItem("Total", value: "\(totalReviews(entries))")
-                    footerItem("Avg/day", value: String(format: "%.1f", avgPerDay(entries)))
+                    footerItem(L("Total"), value: "\(totalReviews(entries))")
+                    footerItem(L("Avg/day"), value: String(format: "%.1f", avgPerDay(entries)))
                 }
             }
         }

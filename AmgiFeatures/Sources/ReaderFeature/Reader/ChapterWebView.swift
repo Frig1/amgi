@@ -18,11 +18,9 @@ struct ChapterWebView: UIViewRepresentable {
     /// per appearance — set to nil after the initial restore.
     let initialProgress: Double?
     @Binding var progress: Double
-    /// Called with a tapped phrase (the engine does its own deinflection
-    /// and word-segmentation, so we forward a generous chunk starting at
-    /// the tap point rather than a pre-extracted word — handles CJK,
-    /// where word boundaries don't exist at the DOM level). nil disables
-    /// the tap gesture entirely (controlled by the user pref).
+    var verticalLayout = false
+    @Shared(.appStorage(ReaderPreferences.Keys.dictionaryScanLength))
+    private var scanLength: Int = 16
     let onTapLookup: ((String) -> Void)?
     /// Called with the user's current text selection when the toolbar
     /// "make note" button fires the `.amgiReaderRequestSelection`
@@ -60,11 +58,13 @@ struct ChapterWebView: UIViewRepresentable {
 
     func updateUIView(_ webView: WKWebView, context: Context) {
         context.coordinator.pendingInitialProgress = initialProgress
+        context.coordinator.verticalLayout = verticalLayout
         // The host builds the HTML in a `.task`, so the very first update
         // arrives empty. Loading it would flash a blank document before the
         // real one lands one runloop later.
         guard !html.isEmpty else { return }
         if context.coordinator.loadedHTML != html {
+            context.coordinator.endHold()
             context.coordinator.loadedHTML = html
             context.coordinator.didFinishLoad = false
             context.coordinator.didApplyInitialProgress = false
@@ -80,68 +80,14 @@ struct ChapterWebView: UIViewRepresentable {
         coordinator.detach()
     }
 
-    /// Single-tap → grab a clean phrase starting at the tap caret and
-    /// post it to native. Long-press still triggers WKWebView's native
-    /// selection so copy/paste keeps working. Skip when there's an
-    /// active selection so tapping to dismiss the selection doesn't
-    /// also fire a lookup.
-    ///
-    /// The phrase is cut at the next sentence boundary using `Intl.Segmenter`
-    /// when available — this gives the dictionary engine a complete clause
-    /// (typically a few words / a clause) to scan rather than an arbitrary
-    /// 32-char window that often splits a Hangul/CJK token mid-character.
-    /// Falls back to the legacy 32-char chunk on browsers without Segmenter
-    /// (mostly old WebKit; current iOS WKWebView ships it).
     private var tapScript: String {
         """
+        \(LookupExtractionScript.source)
         document.addEventListener('click', function(e) {
           const sel = window.getSelection();
-          if (sel && sel.toString().length > 0) { return; }
-          const range = document.caretRangeFromPoint(e.clientX, e.clientY);
-          if (!range) { return; }
-
-          // Walk forward through text nodes from the tap caret until we
-          // have enough characters for the segmenter to find a sentence
-          // boundary. 96 is generous — Segmenter cuts at the first
-          // boundary anyway, and the engine's scanLength still caps the
-          // match.
-          let phrase = '';
-          let node = range.startContainer;
-          let offset = range.startOffset;
-          while (node && phrase.length < 96) {
-            if (node.nodeType === Node.TEXT_NODE) {
-              const t = node.nodeValue || '';
-              phrase += t.substring(offset);
-              offset = 0;
-            }
-            if (node.firstChild) {
-              node = node.firstChild;
-            } else {
-              while (node && !node.nextSibling) { node = node.parentNode; }
-              node = node && node.nextSibling;
-            }
-          }
-          phrase = phrase.replace(/\\s+/g, ' ').trim();
-          if (phrase.length === 0) { return; }
-
-          // Trim to the first sentence using Intl.Segmenter — gives the
-          // engine a complete clause without trailing junk. Locale
-          // `und` lets the runtime pick rules per script.
-          if (typeof Intl !== 'undefined' && Intl.Segmenter) {
-            try {
-              const seg = new Intl.Segmenter('und', { granularity: 'sentence' });
-              const first = seg.segment(phrase)[Symbol.iterator]().next();
-              if (first.value && first.value.segment) {
-                phrase = first.value.segment.trim();
-              }
-            } catch (err) {
-              // Fall through with the raw phrase.
-            }
-          }
-
-          if (phrase.length > 0) {
-            window.webkit.messageHandlers.amgiLookup.postMessage(phrase);
-          }
+          if (sel && !sel.isCollapsed) return;
+          const hit = window.amgiLookup.payloadAt(e.clientX, e.clientY, \(scanLength));
+          if (hit) window.webkit.messageHandlers.amgiLookup.postMessage(hit.text);
         }, true);
         """
     }
@@ -151,6 +97,8 @@ struct ChapterWebView: UIViewRepresentable {
         var loadedHTML: String?
         var didFinishLoad = false
         var didApplyInitialProgress = false
+        var verticalLayout = false
+        private var restoreTarget: Double?
         @Binding var progress: Double
         let onTapLookup: ((String) -> Void)?
         let onSelectionForNote: ((String) -> Void)?
@@ -187,7 +135,7 @@ struct ChapterWebView: UIViewRepresentable {
                 NotificationCenter.default.removeObserver(observer)
             }
             selectionObserver = nil
-            contentSizeObservation = nil
+            endHold()
             webView = nil
         }
 
@@ -211,45 +159,59 @@ struct ChapterWebView: UIViewRepresentable {
             didApplyInitialProgress = true
             pendingInitialProgress = nil
             guard target > 0, let scrollView = webView?.scrollView else { return }
+            holdPosition(at: target, in: scrollView)
+        }
 
-            // Observe contentSize rather than sleeping 50ms and hoping. On a
-            // slow device or a long chapter the old delay fired while
-            // contentSize was still the initial frame height, so the offset
-            // clamped to ~0 and the reader silently reopened at the top.
-            if scrollView.contentSize.height > scrollView.bounds.height {
-                Self.applyProgress(target, to: scrollView)
-                return
+        private func holdPosition(at target: Double, in scrollView: UIScrollView) {
+            restoreTarget = target
+            Self.applyProgress(target, to: scrollView, vertical: verticalLayout)
+            Task { @MainActor [weak self] in
+                guard let self, self.restoreTarget == target else { return }
+                self.progress = target
             }
-            // `change.newValue` is a CGSize, so nothing main-actor-isolated
-            // is captured by the Sendable observation closure; the scroll
-            // view is re-resolved inside the isolated block. contentSize is
-            // mutated on the main thread, so assumeIsolated holds.
-            contentSizeObservation = scrollView.observe(
-                \.contentSize, options: [.new]
-            ) { [weak self] _, change in
-                guard let newSize = change.newValue else { return }
+            contentSizeObservation = scrollView.observe(\.contentSize, options: [.new]) { [weak self] _, _ in
                 MainActor.assumeIsolated {
-                    guard let self, let scrollView = self.webView?.scrollView,
-                          newSize.height > scrollView.bounds.height else { return }
-                    Self.applyProgress(target, to: scrollView)
-                    self.contentSizeObservation = nil
+                    guard let self, let target = self.restoreTarget,
+                          let scrollView = self.webView?.scrollView else { return }
+                    Self.applyProgress(target, to: scrollView, vertical: self.verticalLayout)
                 }
             }
         }
 
-        private static func applyProgress(_ target: Double, to scrollView: UIScrollView) {
-            let maxOffset = max(0, scrollView.contentSize.height - scrollView.bounds.height)
-            scrollView.contentOffset.y = maxOffset * CGFloat(target)
+        func endHold() {
+            restoreTarget = nil
+            contentSizeObservation = nil
+        }
+
+        private static func applyProgress(_ target: Double, to scrollView: UIScrollView, vertical: Bool) {
+            if vertical {
+                let maxOffset = max(0, scrollView.contentSize.width - scrollView.bounds.width)
+                scrollView.contentOffset.x = maxOffset * CGFloat(1 - target)
+            } else {
+                let maxOffset = max(0, scrollView.contentSize.height - scrollView.bounds.height)
+                scrollView.contentOffset.y = maxOffset * CGFloat(target)
+            }
+        }
+
+        func scrollViewWillBeginDragging(_ scrollView: UIScrollView) {
+            didApplyInitialProgress = true
+            pendingInitialProgress = nil
+            endHold()
         }
 
         func scrollViewDidScroll(_ scrollView: UIScrollView) {
-            let usable = scrollView.contentSize.height - scrollView.bounds.height
+            guard didFinishLoad, didApplyInitialProgress, restoreTarget == nil else { return }
+            let usable = verticalLayout
+                ? scrollView.contentSize.width - scrollView.bounds.width
+                : scrollView.contentSize.height - scrollView.bounds.height
             guard usable > 1 else {
                 progress = 0
                 return
             }
-            let fraction = min(max(scrollView.contentOffset.y / usable, 0), 1)
-            progress = Double(fraction)
+            let offset = verticalLayout
+                ? usable - scrollView.contentOffset.x
+                : scrollView.contentOffset.y
+            progress = Double(min(max(offset / usable, 0), 1))
         }
 
         func userContentController(

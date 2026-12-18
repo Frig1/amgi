@@ -20,25 +20,26 @@ struct RenderModeChipRow: View {
     let onTap: () -> Void
 
     @Environment(\.palette) private var palette
+    @Environment(\.reviewChromeForeground) private var chromeForeground
 
     var body: some View {
         Button(action: onTap) {
             HStack(spacing: 8) {
                 badge
                 if isAuto {
-                    Text("auto")
+                    Text("auto", bundle: .module)
                         .amgiFont(.caption)
-                        .foregroundStyle(palette.textSecondary)
+                        .foregroundStyle(chromeForeground ?? palette.textSecondary)
                 }
                 if let templateName {
                     Text(templateName)
                         .amgiFont(.micro, .monospaced)
-                        .foregroundStyle(palette.textTertiary)
+                        .foregroundStyle(chromeForeground ?? palette.textTertiary)
                         .lineLimit(1)
                 }
                 Image(systemName: "chevron.up.chevron.down")
                     .amgiFont(.micro)
-                    .foregroundStyle(palette.textTertiary)
+                    .foregroundStyle(chromeForeground ?? palette.textTertiary)
                     .accessibilityHidden(true)
                     .frame(maxWidth: .infinity, alignment: .trailing)
             }
@@ -46,18 +47,18 @@ struct RenderModeChipRow: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.pressScale)
-        .accessibilityLabel("Rendering: \(isNative ? "Native" : "HTML")\(isAuto ? ", automatic" : "")")
+        .accessibilityLabel(L("Rendering: \(isNative ? L("Native") : "HTML")\(isAuto ? L(", automatic") : "")"))
     }
 
     private var badge: some View {
-        Text(isNative ? "Native" : "HTML")
+        Text(isNative ? "Native" : "HTML", bundle: .module)
             .amgiFont(.caption)
             .fontWeight(.semibold)
-            .foregroundStyle(isNative ? palette.positive : palette.warning)
+            .foregroundStyle(chromeForeground ?? (isNative ? palette.positive : palette.warning))
             .padding(.horizontal, 8)
             .padding(.vertical, 3)
             .background(
-                (isNative ? palette.positive : palette.warning).opacity(0.12),
+                chromeForeground == nil ? (isNative ? palette.positive : palette.warning).opacity(0.12) : .clear,
                 in: Capsule()
             )
     }
