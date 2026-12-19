@@ -117,7 +117,7 @@ package struct DeckListView: View {
                 Button {
                     showFilteredSheet = true
                 } label: {
-                    Label("New Filtered Deck…", systemImage: "line.3.horizontal.decrease.circle")
+                    Label(L("New Filtered Deck…"), systemImage: "line.3.horizontal.decrease.circle")
                 }
                 #if canImport(UIKit)
                 Button {

@@ -24,22 +24,6 @@ public enum FilteredDeckOrder: Int, Sendable, CaseIterable, Identifiable, Hashab
     case relativeOverdueness = 10
 
     public var id: Int { rawValue }
-
-    public var label: String {
-        switch self {
-        case .oldestReviewedFirst: "Oldest seen first"
-        case .random: "Random"
-        case .intervalsAscending: "Increasing intervals"
-        case .intervalsDescending: "Decreasing intervals"
-        case .lapses: "Most lapses"
-        case .added: "Order added"
-        case .due: "Order due"
-        case .reverseAdded: "Latest added first"
-        case .retrievabilityAscending: "Retrievability ascending"
-        case .retrievabilityDescending: "Retrievability descending"
-        case .relativeOverdueness: "Relative overdueness"
-        }
-    }
 }
 
 /// One search term of a filtered deck (Anki allows two).
