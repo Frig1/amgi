@@ -95,7 +95,9 @@ package func formatInterval(_ secs: UInt32) -> String {
     return "\(formatDecimal(years))y"
 }
 
+private let posixLocale = Locale(identifier: "en_US_POSIX")
+
 private func formatDecimal(_ value: Double) -> String {
-    let text = String(format: "%.1f", locale: Locale(identifier: "en_US_POSIX"), value)
+    let text = String(format: "%.1f", locale: posixLocale, value)
     return text.hasSuffix(".0") ? String(text.dropLast(2)) : text
 }

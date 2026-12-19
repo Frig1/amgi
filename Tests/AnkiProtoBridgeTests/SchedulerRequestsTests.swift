@@ -440,22 +440,25 @@ private import SwiftProtobuf
 
     // MARK: - formatInterval
 
-    @Test func formatInterval_preserves_decimal_precision() {
-        #expect(formatInterval(0) == "0s")
-        #expect(formatInterval(45) == "45s")
-        #expect(formatInterval(600) == "10m")
-        #expect(formatInterval(3600) == "1h")
-        #expect(formatInterval(5400) == "1.5h")
-        #expect(formatInterval(2 * 86400) == "2d")
-        #expect(formatInterval(7 * 86400) == "7d")
-        #expect(formatInterval(29 * 86400) == "29d")
-        #expect(formatInterval(30 * 86400) == "1mo")
-        #expect(formatInterval(45 * 86400) == "1.5mo")
-        #expect(formatInterval(60 * 86400) == "2mo")
-        #expect(formatInterval(359 * 86400) == "1y")
-        #expect(formatInterval(365 * 86400) == "1y")
-        #expect(formatInterval(548 * 86400) == "1.5y")
-        #expect(formatInterval(730 * 86400) == "2y")
+    @Test(arguments: [
+        (0, "0s"),
+        (45, "45s"),
+        (600, "10m"),
+        (3600, "1h"),
+        (5400, "1.5h"),
+        (2 * 86400, "2d"),
+        (7 * 86400, "7d"),
+        (29 * 86400, "29d"),
+        (30 * 86400, "1mo"),
+        (45 * 86400, "1.5mo"),
+        (60 * 86400, "2mo"),
+        (359 * 86400, "1y"),
+        (365 * 86400, "1y"),
+        (548 * 86400, "1.5y"),
+        (730 * 86400, "2y"),
+    ] as [(UInt32, String)])
+    func formatInterval_preserves_decimal_precision(secs: UInt32, expected: String) {
+        #expect(formatInterval(secs) == expected)
     }
 
     private func makeSimulationRequest(suspendAfterLapseCount: Int? = nil) -> FsrsSimulationRequest {
