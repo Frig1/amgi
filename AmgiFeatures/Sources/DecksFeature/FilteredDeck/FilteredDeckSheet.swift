@@ -25,6 +25,7 @@ struct FilteredDeckSheet: View {
     @Dependency(\.deckClient) private var deckClient
     @Dependency(\.collectionStore) private var store
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.palette) private var palette
 
     @State private var settings: FilteredDeckSettings?
     @State private var primary = FilteredDeckSearch(search: "")
@@ -66,7 +67,7 @@ struct FilteredDeckSheet: View {
                     form(settings)
                 } else if let loadError {
                     ContentUnavailableView(
-                        "Couldn't load filtered deck",
+                        L("Couldn't load filtered deck"),
                         systemImage: "exclamationmark.triangle",
                         description: Text(loadError)
                     )
@@ -74,27 +75,27 @@ struct FilteredDeckSheet: View {
                     ProgressView()
                 }
             }
-            .navigationTitle(isNew ? "New Filtered Deck" : "Filter Options")
+            .navigationTitle(isNew ? L("New Filtered Deck") : L("Filter Options"))
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) {
-                    Button("Cancel") { dismiss() }
+                    Button(L("Cancel")) { dismiss() }
                 }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button(isNew ? "Build" : "Rebuild") {
+                    Button(isNew ? L("Build") : L("Rebuild")) {
                         Task { await save() }
                     }
                     .disabled(!canSave || isSaving)
                 }
             }
             .alert(
-                isNew ? "Couldn't build deck" : "Couldn't rebuild deck",
+                isNew ? L("Couldn't build deck") : L("Couldn't rebuild deck"),
                 isPresented: Binding(get: { errorMessage != nil }, set: { if !$0 { errorMessage = nil } }),
                 presenting: errorMessage
             ) { _ in
-                Button("OK") {}
+                Button(L("OK")) {}
             } message: { message in
                 Text(message)
             }
@@ -137,8 +138,8 @@ struct FilteredDeckSheet: View {
     @ViewBuilder
     private func form(_ current: FilteredDeckSettings) -> some View {
         Form {
-            Section("Name") {
-                TextField("Deck name", text: Binding(
+            Section(L("Name")) {
+                TextField(L("Deck name"), text: Binding(
                     get: { settings?.name ?? "" },
                     set: { settings?.name = $0; nameEdited = true }
                 ))
@@ -146,20 +147,20 @@ struct FilteredDeckSheet: View {
             }
 
             searchSection(
-                title: "Filter",
+                title: L("Filter"),
                 term: $primary,
                 limitText: $limitText,
                 target: .primary
             )
 
             Section {
-                Toggle("Second filter", isOn: $useSecondFilter.animation())
+                Toggle(L("Second filter"), isOn: $useSecondFilter.animation())
             } footer: {
-                Text("Pulls in extra cards with a different search, limit and order.")
+                Text("Pulls in extra cards with a different search, limit and order.", bundle: .module)
             }
             if useSecondFilter {
                 searchSection(
-                    title: "Filter 2",
+                    title: L("Filter 2"),
                     term: $secondary,
                     limitText: $secondLimitText,
                     target: .secondary
@@ -167,25 +168,27 @@ struct FilteredDeckSheet: View {
             }
 
             Section {
-                Toggle("Reschedule cards based on my answers", isOn: Binding(
+                Toggle(L("Reschedule cards based on my answers"), isOn: Binding(
                     get: { settings?.reschedule ?? true },
                     set: { settings?.reschedule = $0 }
                 ))
             } footer: {
-                Text(current.reschedule
-                     ? "Your answers count as normal reviews."
-                     : "Preview mode: answers don't change scheduling. Cards return home when you answer Easy or the delay is 0.")
+                Text(
+                    current.reschedule
+                        ? L("Your answers count as normal reviews.")
+                        : L("Preview mode: answers don't change scheduling. Cards return home when you answer Easy or the delay is 0.")
+                )
             }
 
             if !(settings?.reschedule ?? true) {
-                Section("Preview delays (seconds)") {
-                    delayField("Again", keyPath: \.previewAgainSecs)
-                    delayField("Hard", keyPath: \.previewHardSecs)
-                    delayField("Good", keyPath: \.previewGoodSecs)
+                Section(L("Preview delays (seconds)")) {
+                    delayField(L("Again"), keyPath: \.previewAgainSecs)
+                    delayField(L("Hard"), keyPath: \.previewHardSecs)
+                    delayField(L("Good"), keyPath: \.previewGoodSecs)
                 }
             }
 
-            Section("Search examples") {
+            Section(L("Search examples")) {
                 ForEach(Self.examples, id: \.search) { example in
                     Button {
                         primary.search = Self.appending(example.search, to: primary.search)
@@ -193,8 +196,9 @@ struct FilteredDeckSheet: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(example.title)
                             Text(example.search)
-                                .font(.caption.monospaced())
-                                .foregroundStyle(.secondary)
+                                .amgiFont(.caption)
+                                .monospaced()
+                                .foregroundStyle(palette.textSecondary)
                         }
                     }
                 }
@@ -213,17 +217,18 @@ struct FilteredDeckSheet: View {
             Button {
                 pickerTarget = target
             } label: {
-                Label("Choose tags, decks or state…", systemImage: "list.bullet.indent")
+                Label(L("Choose tags, decks or state…"), systemImage: "list.bullet.indent")
             }
-            TextField("Search — or use Choose tags, decks or state", text: term.search, axis: .vertical)
+            TextField(L("Search — or use Choose tags, decks or state"), text: term.search, axis: .vertical)
                 .lineLimit(1...4)
-                .font(.body.monospaced())
+                .amgiFont(.body)
+                .monospaced()
                 .autocorrectionDisabled()
                 #if os(iOS)
                 .textInputAutocapitalization(.never)
                 #endif
             HStack {
-                Text("Limit to")
+                Text("Limit to", bundle: .module)
                 Spacer()
                 TextField("100", text: limitText)
                     .multilineTextAlignment(.trailing)
@@ -231,17 +236,18 @@ struct FilteredDeckSheet: View {
                     #if os(iOS)
                     .keyboardType(.numberPad)
                     #endif
-                Text("cards").foregroundStyle(.secondary)
+                Text("cards", bundle: .module)
+                    .foregroundStyle(palette.textSecondary)
             }
-            Picker("Order", selection: term.order) {
+            Picker(L("Order"), selection: term.order) {
                 ForEach(FilteredDeckOrder.allCases) { order in
-                    Text(order.label).tag(order)
+                    Text(order.localizedLabel).tag(order)
                 }
             }
         } header: {
             Text(title)
         } footer: {
-            Text("Uses the same search syntax as Browse. Suspended and buried cards, and cards already in another filtered deck, are skipped.")
+            Text("Uses the same search syntax as Browse. Suspended and buried cards, and cards already in another filtered deck, are skipped.", bundle: .module)
         }
     }
 
@@ -267,8 +273,11 @@ struct FilteredDeckSheet: View {
 private extension FilteredDeckSheet {
     func load() async {
         guard settings == nil else { return }
+        let lifecycle = CollectionLifecycle.shared
+        guard let token = lifecycle.current else { return }
         do {
             var loaded = try await deckClient.filteredDeckSettings(editing ?? DeckID(0))
+            guard !Task.isCancelled, lifecycle.current == token else { return }
             if isNew, let initialSearch, !initialSearch.isEmpty {
                 if loaded.searches.isEmpty { loaded.searches = [FilteredDeckSearch(search: initialSearch)] }
                 else { loaded.searches[0].search = initialSearch }
@@ -284,12 +293,20 @@ private extension FilteredDeckSheet {
                 useSecondFilter = true
             }
             settings = loaded
+        } catch is CancellationError {
+            return
         } catch {
+            guard lifecycle.current == token else { return }
             loadError = error.localizedDescription
         }
     }
 
     func save() async {
+        let lifecycle = CollectionLifecycle.shared
+        guard let token = lifecycle.current,
+              lifecycle.beginAccess(token) else { return }
+        defer { lifecycle.endAccess() }
+
         guard var toSave = settings,
               let limit = Self.parseLimit(limitText) else { return }
         isSaving = true
@@ -309,10 +326,14 @@ private extension FilteredDeckSheet {
         toSave.searches = searches
         do {
             let result = try await deckClient.saveFilteredDeck(toSave)
+            guard lifecycle.current == token else { return }
             store.apply(CollectionChanges(card: true, deck: true, studyQueues: true).union(result.changes))
             onSaved(result.id, toSave.name)
             dismiss()
+        } catch is CancellationError {
+            return
         } catch {
+            guard lifecycle.current == token else { return }
             errorMessage = Self.friendly(error)
         }
     }
@@ -330,21 +351,41 @@ private extension FilteredDeckSheet {
     static func friendly(_ error: any Error) -> String {
         let text = error.localizedDescription
         if text.localizedCaseInsensitiveContains("no cards") || text.localizedCaseInsensitiveContains("matched") {
-            return "No cards matched this search. Suspended and buried cards, and cards already in another filtered deck, can't be pulled in."
+            return L("No cards matched this search. Suspended and buried cards, and cards already in another filtered deck, can't be pulled in.")
         }
         return text
     }
 
     struct Example { let title: String; let search: String }
 
-    static let examples: [Example] = [
-        Example(title: "Due today", search: "is:due"),
-        Example(title: "New cards only", search: "is:new"),
-        Example(title: "Failed today", search: "rated:1:1"),
-        Example(title: "Answered in the last 7 days", search: "rated:7"),
-        Example(title: "Has a tag (and its children)", search: "tag:PYQ::*"),
-        Example(title: "Exclude a tag", search: "-tag:PYQ::not_in_notes"),
-        Example(title: "Flagged red", search: "flag:1"),
-        Example(title: "Hardest cards (FSRS)", search: "prop:d>0.7"),
-    ]
+    static var examples: [Example] {
+        [
+            Example(title: L("Due today"), search: "is:due"),
+            Example(title: L("New cards only"), search: "is:new"),
+            Example(title: L("Failed today"), search: "rated:1:1"),
+            Example(title: L("Answered in the last 7 days"), search: "rated:7"),
+            Example(title: L("Has a tag (and its children)"), search: "tag:PYQ::*"),
+            Example(title: L("Exclude a tag"), search: "-tag:PYQ::not_in_notes"),
+            Example(title: L("Flagged red"), search: "flag:1"),
+            Example(title: L("Hardest cards (FSRS)"), search: "prop:d>0.7"),
+        ]
+    }
+}
+
+private extension FilteredDeckOrder {
+    var localizedLabel: String {
+        switch self {
+        case .oldestReviewedFirst: L("Oldest seen first")
+        case .random: L("Random")
+        case .intervalsAscending: L("Increasing intervals")
+        case .intervalsDescending: L("Decreasing intervals")
+        case .lapses: L("Most lapses")
+        case .added: L("Order added")
+        case .due: L("Order due")
+        case .reverseAdded: L("Latest added first")
+        case .retrievabilityAscending: L("Retrievability ascending")
+        case .retrievabilityDescending: L("Retrievability descending")
+        case .relativeOverdueness: L("Relative overdueness")
+        }
+    }
 }

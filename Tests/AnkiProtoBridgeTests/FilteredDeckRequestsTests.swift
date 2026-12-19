@@ -60,11 +60,10 @@ private import SwiftProtobuf
         #expect(sent.config.previewDelay == 10)
     }
 
-    @Test func order_raw_values_match_backend_enum() {
-        for order in FilteredDeckOrder.allCases {
-            let proto = Anki_Decks_Deck.Filtered.SearchTerm.Order(rawValue: order.rawValue)
-            #expect(proto != nil)
-            #expect(proto?.rawValue == order.rawValue)
-        }
+    @Test(arguments: FilteredDeckOrder.allCases)
+    func order_raw_values_match_backend_enum(_ order: FilteredDeckOrder) {
+        let proto = Anki_Decks_Deck.Filtered.SearchTerm.Order(rawValue: order.rawValue)
+        #expect(proto != nil)
+        #expect(proto?.rawValue == order.rawValue)
     }
 }

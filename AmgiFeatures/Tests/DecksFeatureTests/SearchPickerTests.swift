@@ -143,6 +143,14 @@ struct SearchPickerTests {
         )
         #expect(withCustom.selection.count == 1)
         #expect(withCustom.remainder == "rated:7 prop:d>0.7 flag:1 tag:PYQ::*")
+
+        let unmatchedParen = SearchPicker.parse(
+            "tag:PYQ::NEET_PG::2022 ) OR rated:7",
+            tags: tagTree,
+            decks: []
+        )
+        #expect(unmatchedParen.selection.count == 1)
+        #expect(unmatchedParen.remainder == "rated:7")
     }
 
     @Test func combineRoundTripsEditsAndPreservesRemainder() throws {
@@ -169,6 +177,10 @@ struct SearchPickerTests {
 
         #expect(SearchPicker.selectedDescendantCount(in: marrow, selection: [thyro: .include]) == 1)
         #expect(SearchPicker.selectedDescendantCount(in: marrow, selection: [marrow: .include]) == 0)
+        let counts = SearchPicker.selectedDescendantCounts(for: [thyro: .include, stateNew: .include])
+        #expect(counts[marrow.id] == 1)
+        #expect(counts[thyro.id] == nil)
+        #expect(counts[stateNew.id] == nil)
         #expect(SearchPicker.suggestedName([stateNew: .include, thyro: .include]) == "Thyrotoxicosis and thyroiditis")
         #expect(SearchPicker.suggestedName([stateNew: .include]) == "New")
     }
