@@ -211,7 +211,7 @@ private struct CardChromeToolbar: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let foreground: Color? = enabled ? (session.cardChromeIsDark ? .white : .black) : nil
+        let foreground: Color? = matchesCard ? (session.cardChromeIsDark ? .white : .black) : nil
         content
             .environment(\.reviewChromeForeground, foreground)
             .toolbarBackground(
@@ -223,7 +223,7 @@ private struct CardChromeToolbar: ViewModifier {
                 for: .navigationBar
             )
             .toolbarColorScheme(
-                enabled ? (session.cardChromeIsDark ? .dark : .light) : nil,
+                matchesCard ? (session.cardChromeIsDark ? .dark : .light) : nil,
                 for: .navigationBar
             )
     }
