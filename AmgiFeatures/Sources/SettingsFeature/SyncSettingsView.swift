@@ -21,6 +21,10 @@ struct SyncSettingsView: View {
     @State private var showLogin = false
     @State private var showDisableConfirm = false
     @State private var showLogoutConfirm = false
+    @AppStorage(SyncPreferences.Keys.autoSyncOnLaunchForCurrentUser())
+    private var autoSyncOnLaunch = false
+    @AppStorage(SyncPreferences.Keys.autoSyncOnSessionEndForCurrentUser())
+    private var autoSyncOnSessionEnd = false
 
     @Environment(\.palette) private var palette
 
@@ -94,6 +98,24 @@ struct SyncSettingsView: View {
                 }
             }
         }
+
+        SettingsSectionHeader(title: L("Automatic Sync"))
+        SettingsGroup {
+            SettingsToggleRow(
+                title: L("Sync on App Open"),
+                systemImage: "arrow.clockwise.icloud",
+                tone: .accent,
+                isOn: $autoSyncOnLaunch
+            )
+            SettingsSeparator()
+            SettingsToggleRow(
+                title: L("Sync After Study Session"),
+                systemImage: "arrow.triangle.2.circlepath.circle",
+                tone: .review,
+                isOn: $autoSyncOnSessionEnd
+            )
+        }
+        SettingsFootnote(L("Automatically syncs in the background when signed in."))
 
         SettingsSectionHeader(title: L("Actions"))
         SettingsGroup {

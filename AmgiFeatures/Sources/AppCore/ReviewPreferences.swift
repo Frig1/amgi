@@ -120,6 +120,8 @@ public enum SyncPreferences {
         public static let mediaLastSyncedAtBase = "sync_pref_media_last_synced_at"
         public static let lastCollectionSyncedAtBase = "sync_pref_collection_last_synced_at"
         public static let needsFullSyncBase = "sync_pref_needs_full_sync"
+        public static let autoSyncOnLaunchBase = "sync_pref_auto_sync_on_launch"
+        public static let autoSyncOnSessionEndBase = "sync_pref_auto_sync_on_session_end"
 
         public static func modeForCurrentUser() -> String {
             scoped(modeBase)
@@ -147,6 +149,14 @@ public enum SyncPreferences {
 
         public static func needsFullSyncForCurrentUser() -> String {
             scoped(needsFullSyncBase)
+        }
+
+        public static func autoSyncOnLaunchForCurrentUser() -> String {
+            scoped(autoSyncOnLaunchBase)
+        }
+
+        public static func autoSyncOnSessionEndForCurrentUser() -> String {
+            scoped(autoSyncOnSessionEndBase)
         }
     }
 
@@ -180,6 +190,14 @@ public enum SyncPreferences {
     public static func recordMediaSyncLog(_ message: String, date: Date = .now) {
         UserDefaults.standard.set(message, forKey: Keys.mediaLastLogForCurrentUser())
         UserDefaults.standard.set(date.timeIntervalSince1970, forKey: Keys.mediaLastSyncedAtForCurrentUser())
+    }
+
+    public static func isAutoSyncOnLaunchEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: Keys.autoSyncOnLaunchForCurrentUser())
+    }
+
+    public static func isAutoSyncOnSessionEndEnabled(in defaults: UserDefaults = .standard) -> Bool {
+        defaults.bool(forKey: Keys.autoSyncOnSessionEndForCurrentUser())
     }
 }
 

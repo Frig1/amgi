@@ -51,6 +51,7 @@ package struct ReviewView: View {
     @Shared(.appStorage(ReviewPreferences.Keys.playAudioInSilentMode))
     private var playAudioInSilentMode: Bool = false
 
+    @Environment(\.requestAutoSync) private var requestAutoSync
     @State private var session: ReviewSession
     @State private var destination: ReviewDestination?
 
@@ -88,6 +89,9 @@ package struct ReviewView: View {
         .onDisappear {
             ReviewAudioSession.release()
             Task { await writeWidgetSnapshot() }
+            if session.sessionStats.reviewed > 0, SyncPreferences.isAutoSyncOnSessionEndEnabled() {
+                requestAutoSync()
+            }
         }
     }
 }
